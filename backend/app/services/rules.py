@@ -20,7 +20,7 @@ ACTIONS: dict[str, ActionDef] = {
     "return": ActionDef("Return", ("loc", "rem"), (), AL, ("Assigned", "In Use"), "Available"),
     "repair": ActionDef("Send for repair", ("rem",), (), ("Asset",), ("Available", "Assigned", "In Use"), "Under Repair"),
     "fixed": ActionDef("Repair completed", ("loc", "rem"), (), ("Asset",), ("Under Repair",), "Available"),
-    "renew": ActionDef("Record renewal", ("due", "cost", "rem"), ("due",), ("License",), ("Available", "Assigned", "In Use", "Expired")),
+    "renew": ActionDef("Record renewal", ("due", "cost", "cur", "rem"), ("due",), ("License",), ("Available", "Assigned", "In Use", "Expired")),
     "in": ActionDef("Stock in", ("q", "why", "rem"), ("q", "why"), ("Spare",), ("Available",)),
     "out": ActionDef("Stock out", ("q", "why", "user", "rem"), ("q", "why"), ("Spare",), ("Available",)),
     "dispose": ActionDef("Dispose", ("rem",), ("rem",), AL, ("Available", "Under Repair", "Expired"), "Disposed"),
@@ -34,18 +34,33 @@ BASE = {"Asset": 1000, "License": 200, "Spare": 300}
 CREATE_STATUSES = ("Available", "Assigned", "In Use")
 
 # Fields people may send when adding or editing an item (keys are the names the frontend uses).
-TEXT_FIELDS = ("desc", "make", "model", "sn", "mg", "project", "vendor", "loc", "oic", "user", "dept", "remarks", "winfo", "use")
+TEXT_FIELDS = ("desc", "make", "model", "sn", "part", "lkey", "mg", "vendor", "svendor", "sub", "site", "lta", "loc", "oic", "user", "dept", "remarks", "winfo", "use", "cur")
 NUM_FIELDS = ("qty", "min", "cost")
-DATE_FIELDS = ("date", "due", "wdue")
+DATE_FIELDS = ("date", "due", "wstart", "wdue")
 
-# Required on create, by category.
+# Required on create, by category. Part number and serial number must be filled in too: NA means "it has none".
 REQUIRED = {
-    "Asset": ("desc", "make", "model", "project", "loc", "oic"),
-    "License": ("desc", "qty", "project", "loc", "oic", "due"),
-    "Spare": ("desc", "qty", "min", "project", "loc", "oic"),
+    "Asset": ("desc", "make", "model", "part", "sn", "sub", "mg", "loc", "oic"),
+    "License": ("desc", "make", "qty", "sub", "loc", "oic", "due"),
+    "Spare": ("desc", "make", "part", "qty", "min", "sub", "loc", "oic"),
 }
-LABEL = {"desc": "Item name", "make": "Make", "model": "Model", "project": "Purchase project", "loc": "Location / site", "oic": "OIC responsible person",
-         "qty": "Quantity", "min": "Reorder level", "due": "Expiry"}
+# A project is optional: an item can belong to several projects or none. A bulk import has no project column: the person picks one project for the whole file (or none).
+REQUIRED_IMPORT = {c: tuple(k for k in v if k != "project") for c, v in REQUIRED.items()}
+LABEL = {"desc": "Item name", "make": "Brand / make", "model": "Model", "part": "Part number", "sn": "Serial number", "sub": "Sub system", "mg": "MG No",
+         "project": "Project", "loc": "Location (room / rack)", "oic": "MSI OIC", "qty": "Quantity", "min": "Reorder level", "due": "Expiry",
+         "site": "Site", "lta": "LTA reference number", "lkey": "License key", "cur": "Currency"}
+
+# Fields whose value must be one of the names in a Master data list (the lists can be extended in the app).
+LIST_FIELDS = {"sub": "subsystems", "site": "sites", "lta": "lta_refs"}
+NA_FIELDS = ("sn", "part")  # NA ("none") is the only way to leave these empty
+STAFF_ONLY = ("lkey",)  # only admins and inventory managers may read or write these
+CURRENCIES = ("SGD", "USD", "EUR", "GBP", "AUD", "NZD", "MYR", "IDR", "THB", "VND", "PHP", "INR", "CNY", "HKD", "JPY", "KRW", "TWD", "CAD", "CHF", "AED")
+LIMITS = {"desc": 200, "use": 500, "make": 100, "model": 100, "sn": 120, "part": 120, "lkey": 200, "mg": 50, "winfo": 300, "oic": 100, "user": 100, "project": 100,
+          "vendor": 100, "svendor": 100, "sub": 100, "site": 100, "lta": 100, "loc": 100, "dept": 100, "remarks": 1000, "cur": 3}
+
+
+def is_na(v: object) -> bool:
+    return str(v or "").strip().lower() in ("na", "n/a", "n.a.", "n.a")
 
 
 def can_do(category: str, status: str, active: bool, action: str) -> bool:

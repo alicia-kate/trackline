@@ -2,7 +2,8 @@ import { useSyncExternalStore } from 'react'
 import { api, errorText } from './client'
 import type { MasterKind, Masters } from '../types'
 
-let masters: Masters = { projects: [], vendors: [], locations: [], departments: [] }
+const EMPTY: Masters = { projects: [], vendors: [], departments: [], subsystems: [], sites: [], lta_refs: [] }
+let masters: Masters = EMPTY
 const subs = new Set<() => void>()
 const set = (m: Masters) => {
   masters = m
@@ -11,7 +12,7 @@ const set = (m: Masters) => {
 
 export const useMasters = () => useSyncExternalStore((f: () => void) => (subs.add(f), () => subs.delete(f)), () => masters)
 export const loadMasters = async () => set(await api<Masters>('/masters'))
-export const clearMasters = () => set({ projects: [], vendors: [], locations: [], departments: [] })
+export const clearMasters = () => set(EMPTY)
 
 export async function saveMaster(kind: MasterKind, data: Record<string, string>, editing: string | null): Promise<{ error?: string }> {
   try {

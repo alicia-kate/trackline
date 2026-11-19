@@ -1,5 +1,4 @@
 import type { Item } from '../types'
-import { CURRENCY, expiryOf } from './rules'
 
 const stamp = () => new Date().toISOString().slice(0, 10)
 
@@ -46,5 +45,6 @@ export const exportXlsx = (name: string, head: string[], rows: (string | number)
 
 export const exportPdf = () => window.print()
 
-export const ITEM_HEAD = ['Item ID', 'Category', 'Item name', 'Description', 'Make', 'Model', 'Serial / key', 'MG No', 'Quantity', 'Purchase date', `Cost (${CURRENCY})`, 'Project', 'Vendor', 'Warranty / renewal expiry', 'Warranty / support terms', 'Status', 'Location', 'OIC', 'Current user', 'Department', 'Active']
-export const itemRow = (i: Item): (string | number)[] => [i.id, i.c, i.desc, i.use, i.make, i.model, i.c === 'License' ? '' : i.sn, i.mg, i.qty, i.date, i.cost, i.project, i.vendor, expiryOf(i), i.winfo, i.status, i.loc, i.oic, i.user, i.dept, i.active ? 'Yes' : 'No']
+export const ITEM_HEAD = ['Item ID', 'Category', 'Item name', 'Brand / Make', 'Model', 'Part number', 'Serial number', 'Description', 'Sub system', 'Warranty / support start', 'Warranty / support end', 'Warranty / support terms', 'Quantity', 'Purchase date', 'Currency', 'Cost', 'Project', 'Vendor / supplier', 'Support vendor', 'Status', 'Site', 'Location', 'MSI OIC', 'LTA reference number', 'MG No', 'Current user', 'Department', 'Active']
+// License keys are never exported: only admins and inventory managers may see them, and a file can be passed on.
+export const itemRow = (i: Item): (string | number)[] => [i.id, i.c, i.desc, i.make, i.model, i.part, i.sn, i.use, i.sub, i.wstart, i.c === 'License' ? i.due : i.wdue, i.winfo, i.qty, i.date, i.cost === '' ? '' : i.cur, i.cost, i.projects.join(', '), i.vendor, i.svendor, i.status, i.site, i.loc, i.oic, i.lta, i.mg, i.user, i.dept, i.active ? 'Yes' : 'No']

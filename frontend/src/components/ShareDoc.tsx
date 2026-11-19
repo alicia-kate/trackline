@@ -9,7 +9,7 @@ export default function ShareDoc({ doc, onClose, onChanged }: { doc: Attachment;
   const items = useItems()
   const [linked, setLinked] = useState(doc.items), [q, setQ] = useState(''), [pick, setPick] = useState<string[]>([]), [err, setErr] = useState(''), [busy, setBusy] = useState(false)
   const name = (id: string) => items.find((i) => i.id === id)?.desc ?? ''
-  const hits = items.filter((i) => i.active && !linked.includes(i.id) && (!q || (i.id + i.desc + i.project + i.sn + i.mg).toLowerCase().includes(q.toLowerCase()))).slice(0, 40)
+  const hits = items.filter((i) => i.active && !linked.includes(i.id) && (!q || (i.id + i.desc + i.projects.join(' ') + i.sn + i.mg).toLowerCase().includes(q.toLowerCase()))).slice(0, 40)
   const toggle = (id: string) => setPick(pick.includes(id) ? pick.filter((x) => x !== id) : [...pick, id])
   const run = async (fn: () => Promise<void>) => { setErr(''); setBusy(true); try { await fn(); onChanged() } catch (e) { setErr(errorText(e)) } setBusy(false) }
   const link = () => run(async () => { const a = await shareDocument(doc.id, pick); setLinked(a.items); setPick([]) })
@@ -32,7 +32,7 @@ export default function ShareDoc({ doc, onClose, onChanged }: { doc: Attachment;
         <input className="s" placeholder="Search by item ID, name, project or serial number" value={q} onChange={(e) => setQ(e.target.value)} />
         <div className="pick">
           {hits.map((i) => (
-            <label key={i.id} className="pk"><input type="checkbox" checked={pick.includes(i.id)} onChange={() => toggle(i.id)} /> <span><b style={{ display: 'inline' }}>{i.desc}</b> <small>{i.id} · {i.project || 'No project'}</small></span></label>
+            <label key={i.id} className="pk"><input type="checkbox" checked={pick.includes(i.id)} onChange={() => toggle(i.id)} /> <span><b style={{ display: 'inline' }}>{i.desc}</b> <small>{i.id} · {i.projects.join(', ') || 'No project'}</small></span></label>
           ))}
           {!hits.length && <small>No more items match.</small>}
         </div>

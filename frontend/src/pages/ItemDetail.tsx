@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { useItems } from '../api/items'
 import { useRequests } from '../api/requests'
 import { useAuth } from '../api/auth'
-import { canWrite } from '../lib/permissions'
+import { canSeeDocuments, canSeeKeys, canWrite } from '../lib/permissions'
 import { useMasters } from '../api/masters'
 import { ACTIONS, canDo, daysLeft, money } from '../lib/rules'
 import { StatusBadge } from '../components/Badges'
@@ -39,18 +39,21 @@ export default function ItemDetail() {
             <div className="kv">
               <KV l="Category" v={i.c} /><KV l={i.c === 'Spare' ? 'On hand' : lic ? 'Seats' : 'Quantity'} v={i.qty} />
               {i.c === 'Spare' && <KV l="Reorder level" v={i.min} />}
-              <KV l="Make / publisher" v={i.make} />{!lic && <KV l="Model" v={i.model} />}
-              {lic && i.sn
-                ? <div><span>License key</span>{show ? i.sn : '•••••' + i.sn.slice(-4)} <button className="btn" style={{ padding: '2px 8px' }} onClick={() => setShow(!show)}>{show ? 'Hide' : 'Reveal'}</button></div>
-                : <KV l={i.c === 'Spare' ? 'Part number' : 'Serial number'} v={i.sn} />}
-              {i.c === 'Asset' && <KV l="MG No" v={i.mg} />}<KV l="Purchase date" v={i.date} /><KV l="Purchase cost" v={money(i.cost)} /><div><span>Purchase project</span>{i.project ? <Link to={`/projects/${encodeURIComponent(i.project)}`} style={{ textDecoration: 'underline' }}>{i.project}</Link> : '—'}</div><div><span>Vendor / supplier</span>{i.vendor ? <Link to={`/vendors/${encodeURIComponent(i.vendor)}`} style={{ textDecoration: 'underline' }}>{i.vendor}</Link> : '—'}</div>
+              <KV l="Brand / Make" v={i.make} />{!lic && <KV l="Model" v={i.model} />}
+              {i.c !== 'License' && <KV l="Part number" v={i.part} />}{i.c === 'Asset' && <KV l="Serial number" v={i.sn} />}
+              {lic && canSeeKeys(user) && (i.lkey
+                ? <div><span>License key</span>{show ? i.lkey : '•••••' + i.lkey.slice(-4)} <button className="btn" style={{ padding: '2px 8px' }} onClick={() => setShow(!show)}>{show ? 'Hide' : 'Reveal'}</button></div>
+                : <KV l="License key" v="" />)}
+              <KV l="Sub system" v={i.sub} />
+              {i.c === 'Asset' && <KV l="MG No" v={i.mg} />}<KV l="Purchase date" v={i.date} />{lic && i.cost !== '' && <KV l="Latest renewal cost" v={money(i.cost, i.cur)} />}<div><span>Projects</span>{i.projects.length ? i.projects.map((p, n) => <span key={p}>{n > 0 && ', '}<Link to={`/projects/${encodeURIComponent(p)}`} style={{ textDecoration: 'underline' }}>{p}</Link></span>) : 'None'}</div><div><span>Vendor / supplier</span>{i.vendor ? <Link to={`/vendors/${encodeURIComponent(i.vendor)}`} style={{ textDecoration: 'underline' }}>{i.vendor}</Link> : '—'}</div>
+              {i.c !== 'Spare' && <div><span>Warranty / support vendor</span>{i.svendor ? <Link to={`/vendors/${encodeURIComponent(i.svendor)}`} style={{ textDecoration: 'underline' }}>{i.svendor}</Link> : '—'}</div>}
             </div>
           </div>
           <div className="card"><h2>Custody &amp; location</h2>
-            <div className="kv"><KV l="OIC responsible person" v={i.oic} /><KV l="Current user" v={i.user || 'Unassigned'} /><KV l="Department" v={i.dept} /><KV l="Storage location / site" v={i.loc} /></div>
+            <div className="kv"><KV l="MSI OIC" v={i.oic} /><KV l="Current user" v={i.user || 'Unassigned'} /><KV l="Department" v={i.dept} /><KV l="Site" v={i.site} /><KV l="Location (room / rack)" v={i.loc} /><KV l="LTA reference number" v={i.lta} /></div>
             <p><span className="mu">Remarks</span><br />{i.remarks || '—'}</p>
           </div>
-          <Documents itemId={i.id} />
+          {canSeeDocuments(user) && <Documents itemId={i.id} />}
           {i.c === 'Spare' && <StockLog item={i} />}
           <div className="card"><h2>History</h2><small>Every custody and lifecycle event is retained.</small>
             {i.hist.map((h, n) => <div key={n} className="li v"><b style={{ display: 'inline' }}>{h.a}</b> <small>{h.t} · {h.by}</small><br /><small>{h.n}</small></div>)}
@@ -60,6 +63,7 @@ export default function ItemDetail() {
           {i.c !== 'Spare' && (
             <div className="card"><h2>{lic ? 'Renewal & support' : 'Warranty & support'}</h2>
               <div className="kv" style={{ gridTemplateColumns: '1fr' }}>
+                {!lic && <KV l="Warranty / support start date" v={i.wstart} />}
                 <KV l={lic ? 'Next renewal / expiry' : 'Warranty / support end date'} v={lic ? i.due : i.wdue} />
                 {l != null && <KV l="Time remaining" v={l < 0 ? `${-l} days overdue` : `${l} days`} />}
                 <KV l="Warranty / support terms" v={i.winfo} />

@@ -1,7 +1,7 @@
 export type Category = 'Asset' | 'License' | 'Spare'
 export type Status = 'Available' | 'Assigned' | 'In Use' | 'Under Repair' | 'Expired' | 'Disposed'
 export type ActionKey = 'assign' | 'use' | 'transfer' | 'return' | 'repair' | 'fixed' | 'renew' | 'in' | 'out' | 'dispose' | 'off' | 'on'
-export type FieldKey = 'who' | 'user' | 'dept' | 'loc' | 'due' | 'cost' | 'q' | 'why' | 'rem' | 'remr'
+export type FieldKey = 'who' | 'user' | 'dept' | 'loc' | 'due' | 'cost' | 'cur' | 'q' | 'why' | 'rem' | 'remr'
 
 export interface HistoryEntry { t: string; a: string; n: string; by: string }
 
@@ -12,14 +12,22 @@ export interface Item {
   make: string
   model: string
   sn: string
+  part: string
+  lkey: string
   mg: string
   qty: number
   min: number
   date: string
   cost: number | ''
-  project: string
+  cur: string
+  projects: string[]
   vendor: string
+  svendor: string
+  sub: string
+  site: string
+  lta: string
   due: string
+  wstart: string
   wdue: string
   winfo: string
   use: string
@@ -36,8 +44,8 @@ export interface Item {
 export interface ActionDef { t: string; cats?: Category[]; from?: Status[]; to?: Status; fl: FieldKey[]; d?: number }
 export interface Alert { i: Item; k: 'Expired' | 'Renewal' | 'Warranty' | 'Low stock'; w: number; t: string; s: string }
 
-export type MasterKind = 'projects' | 'vendors' | 'locations' | 'departments'
-export type MasterRow = { name: string; active: boolean; [k: string]: string | boolean }
+export type MasterKind = 'projects' | 'vendors' | 'departments' | 'subsystems' | 'sites' | 'lta_refs'
+export type MasterRow = { id: number; name: string; active: boolean; [k: string]: string | number | boolean }
 export type Masters = Record<MasterKind, MasterRow[]>
 
 export type Role = 'admin' | 'manager' | 'oic' | 'viewer'
@@ -62,7 +70,7 @@ export interface ChangeRequest {
   docs?: { id: number; name: string; type: string }[]
 }
 
-export type ImportKind = 'text' | 'int' | 'money' | 'date' | 'status' | 'project' | 'vendor' | 'loc' | 'dept'
+export type ImportKind = 'text' | 'na' | 'int' | 'money' | 'date' | 'status' | 'project' | 'vendor' | 'site' | 'subsys' | 'lta' | 'dept'
 export interface ImportCol { k: string; h: string; kind: ImportKind; req: boolean; help: string }
 export interface ImportRow { key: string; c: Category; n: number; f: Record<string, string>; e: Record<string, string>; u?: string[] }
 export type NewMasters = Partial<Record<MasterKind, string[]>>
@@ -83,3 +91,6 @@ export interface Attachment {
   status: 'active' | 'pending'
   items: string[]
 }
+
+export interface ContractDoc { id: number; docType: string; name: string; type: string; size: number; by: string; at: string }
+export interface Contract { id: number; vendorId: number; ref: string; title: string; start: string; end: string; remarks: string; active: boolean; by: string; docs: ContractDoc[] }

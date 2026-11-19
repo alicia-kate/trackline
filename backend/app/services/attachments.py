@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app import storage
 from app.core.errors import ServiceError
 from app.core.timefmt import fmt
-from app.models import Attachment, AttachmentItem, ChangeRequest, Item, ItemHistory, User
+from app.models import Attachment, AttachmentItem, ChangeRequest, Item, ItemHistory, ItemProject, User
 from app.repositories import audit
 from app.services import access
 
@@ -125,13 +125,13 @@ def list_docs(db: Session, user: User, project: str | None, vendor: str | None, 
     stmt = (select(Attachment).join(AttachmentItem, AttachmentItem.attachment_id == Attachment.id).join(Item, Item.id == AttachmentItem.item_id)
             .where(Attachment.status.in_(("active", "pending"))))
     if project:
-        stmt = stmt.where(func.lower(func.trim(Item.project)) == project.strip().lower())
+        stmt = stmt.where(Item.project_rows.any(func.lower(func.trim(ItemProject.project)) == project.strip().lower()))
     if vendor:
         stmt = stmt.where(func.lower(func.trim(Item.vendor)) == vendor.strip().lower())
     if q:
         stmt = stmt.where(Attachment.original_name.ilike(f"%{q.strip()}%"))
     if user.role == "oic":
-        stmt = stmt.where(func.lower(func.trim(Item.project)).in_(sorted(access.assigned(user)) or [""]))
+        stmt = stmt.where(Item.project_rows.any(func.lower(func.trim(ItemProject.project)).in_(sorted(access.assigned(user)) or [""])))
     rows = db.scalars(stmt.distinct().order_by(Attachment.uploaded_at.desc()).limit(500)).all()
     return _out_many(db, user, [a for a in rows if _can_see(a, user)])
 

@@ -10,9 +10,14 @@ from app.models import ChangeRequest, MasterRow, User
 from app.repositories import audit
 from app.services import access, attachments, importer, items
 from app.services import users as user_service
-from app.services.rules import ACTIONS, TEXT_FIELDS, NUM_FIELDS, DATE_FIELDS
+from app.services.rules import ACTIONS, STAFF_ONLY, TEXT_FIELDS, NUM_FIELDS, DATE_FIELDS
 
 KNOWN = set(TEXT_FIELDS + NUM_FIELDS + DATE_FIELDS) | {"status"}
+
+
+def _strip_secrets(user: User, fields: dict) -> dict:
+    """An OIC/User or Viewer can never read a license key, so what they send for it is ignored (an edit form that hides the key must not erase it)."""
+    return fields if items.sees_secrets(user) else {k: v for k, v in fields.items() if k not in STAFF_ONLY}
 
 
 def _queue(db: Session, user: User, **kw) -> ChangeRequest:
@@ -24,6 +29,7 @@ def _queue(db: Session, user: User, **kw) -> ChangeRequest:
 
 
 def create_item(db: Session, user: User, category: str, fields: dict, ip: str | None, attachment_ids: list[int] | None = None) -> dict:
+    fields = _strip_secrets(user, fields)
     if user.role == "oic":
         access.require_project(user, fields.get("project"))
     o = items.validate_create(db, category, fields)
@@ -33,7 +39,7 @@ def create_item(db: Session, user: User, category: str, fields: dict, ip: str | 
         attachments.attach(db, docs, item_id, user.username)
         db.commit()
         return {"id": item_id, "queued": False}
-    payload = {k: v for k, v in fields.items() if k in KNOWN and v not in (None, "")}
+    payload = {k: v for k, v in fields.items() if k in KNOWN and v not in (None, "", [])}
     if docs:
         payload["attachment_ids"] = [a.id for a in docs]
         payload["docs"] = [{"id": a.id, "name": a.original_name, "type": a.doc_type} for a in docs]
@@ -47,10 +53,11 @@ def create_item(db: Session, user: User, category: str, fields: dict, ip: str | 
 
 
 def update_item(db: Session, user: User, item_id: str, fields: dict, ip: str | None) -> dict:
+    fields = _strip_secrets(user, fields)
     i = items.get_model(db, item_id)
     if user.role == "oic":
         access.require_visible(user, i)
-        if fields.get("project") not in (None, ""):
+        if "project" in fields:
             access.require_project(user, fields["project"])
     o = items.validate_update(db, item_id, fields)
     if access.writes_directly(user):
@@ -75,11 +82,11 @@ def act(db: Session, user: User, item_id: str, action: str, data: dict, ip: str 
     return {"id": item_id, "queued": True}
 
 
-def import_rows(db: Session, user: User, rows: list[dict], only_valid: bool, new: dict | None, ip: str | None) -> dict:
+def import_rows(db: Session, user: User, rows: list[dict], only_valid: bool, new: dict | None, ip: str | None, project: str = "") -> dict:
     """Saves a checked bulk import (or queues it for approval). By default every row must be clean; skipping bad rows is a deliberate option.
-    `new` is Master data (projects, vendors, ...) the person agreed to add together with the items."""
+    `new` is Master data (projects, vendors, ...) the person agreed to add together with the items. `project` is the one project picked for the whole file."""
     ctx = importer.load_context(db, rows, new)
-    results = importer.validate_rows(rows, ctx)
+    results = importer.validate_rows(rows, ctx, project)
     if user.role == "oic":
         importer.restrict_projects(results, access.assigned(user))
     bad = [r for r in results if r["e"]]

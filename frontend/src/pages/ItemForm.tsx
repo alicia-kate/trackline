@@ -6,31 +6,38 @@ import { useAuth } from '../api/auth'
 import { StatusBadge } from '../components/Badges'
 import { ALLOWED_EXT, DOC_TYPES, MAX_MB, sizeText, stageDocument, unstageDocument } from '../api/documents'
 import { errorText } from '../api/client'
-import { CURRENCY } from '../lib/rules'
-import type { Category, Item } from '../types'
+import { CURRENCIES, CURRENCY } from '../lib/rules'
+import { useMasters } from '../api/masters'
+import SearchSelect from '../components/SearchSelect'
+import { canSeeKeys } from '../lib/permissions'
+import type { Category, Item, MasterKind } from '../types'
 
-// [key, label per category (Asset|License|Spare), type, hidden for, required for, datalist]
-type FieldDef = [keyof Item, string, string, string, string, string?]
+// [key, label per category (Asset|License|Spare), type, hidden for, required for, datalist | list kind, hint]
+type FieldDef = [keyof Item, string, string, string, string, string?, string?]
+const NA = 'Write NA if there is none.'
 const FS: FieldDef[] = [
-  ['desc', 'Item name', 'text', '', 'ALS'], ['use', 'Description (what it is used for)', 'text', '', ''], ['make', 'Make|Publisher|Make', 'text', '', 'A'], ['model', 'Model', 'text', 'L', 'A'],
-  ['sn', 'Serial number|License key|Part number', 'text', '', ''], ['mg', 'MG No', 'text', 'LS', ''], ['qty', 'Quantity|Seats|Opening balance', 'number', 'A', 'LS'],
-  ['min', 'Reorder level', 'number', 'AL', 'S'], ['date', 'Purchase date', 'date', '', ''], ['cost', `Purchase cost (${CURRENCY})`, 'number', '', ''],
-  ['project', 'Purchase project', 'text', '', 'ALS', 'pj'], ['vendor', 'Vendor / supplier', 'text', '', '', 'vv'], ['loc', 'Location / site', 'text', '', 'ALS', 'll'],
-  ['oic', 'OIC responsible person', 'text', '', 'ALS', 'pp'], ['status', 'Status', 'select', 'S', ''], ['user', 'Current user', 'text', 'S', '', 'pp'],
-  ['dept', 'Department', 'text', 'S', '', 'dd'], ['due', 'Next renewal / expiry', 'date', 'AS', 'L'], ['wdue', 'Warranty / support end date', 'date', 'LS', ''],
+  ['desc', 'Item name', 'text', '', 'ALS'], ['make', 'Brand / Make|Publisher|Brand / Make', 'text', '', 'ALS'], ['model', 'Model', 'text', 'L', 'A'],
+  ['part', 'Part number', 'text', 'L', 'AS', undefined, NA], ['sn', 'Serial number', 'text', 'LS', 'A', undefined, NA], ['lkey', 'License key', 'text', 'AS', ''],
+  ['use', 'Description (what it is used for)', 'text', '', ''], ['sub', 'Sub system', 'list', '', 'ALS', 'subsystems'], ['mg', 'MG No', 'text', 'LS', 'A'],
+  ['qty', 'Quantity|Seats|Opening balance', 'number', 'A', 'LS'], ['min', 'Reorder level', 'number', 'AL', 'S'],
+  ['date', 'Purchase date', 'date', '', ''],
+  ['projects', 'Projects', 'projects', '', ''], ['vendor', 'Vendor / supplier', 'text', '', '', 'vv'], ['svendor', 'Warranty / support vendor', 'text', 'S', '', 'vv', 'Only if different from the supplier.'],
+  ['site', 'Site', 'list', '', '', 'sites'], ['loc', 'Location (room / rack number)', 'text', '', 'ALS'], ['lta', 'LTA reference number', 'list', '', '', 'lta_refs'],
+  ['oic', 'MSI OIC', 'text', '', 'ALS', 'pp'], ['status', 'Status', 'select', 'S', ''], ['user', 'Current user', 'text', 'S', '', 'pp'],
+  ['dept', 'Department', 'text', 'S', '', 'dd'], ['due', 'Next renewal / expiry', 'date', 'AS', 'L'], ['wstart', 'Warranty / support start date', 'date', 'LS', ''], ['wdue', 'Warranty / support end date', 'date', 'LS', ''],
   ['winfo', 'Warranty / support terms', 'text', 'S', ''], ['remarks', 'Remarks', 'textarea', '', ''],
 ]
 const NUM: (keyof Item)[] = ['qty', 'min', 'cost']
 const SEC: [string, (keyof Item)[]][] = [
-  ['01 Item information', ['desc', 'use', 'make', 'model', 'sn', 'mg', 'qty', 'min']],
-  ['02 Purchase & supplier', ['date', 'cost', 'project', 'vendor']],
-  ['03 Warranty, support & renewal', ['wdue', 'winfo', 'due']],
+  ['01 Item information', ['desc', 'make', 'model', 'part', 'sn', 'lkey', 'use', 'sub', 'mg', 'qty', 'min']],
+  ['02 Purchase & supplier', ['date', 'projects', 'vendor', 'svendor']],
+  ['03 Warranty, support & renewal', ['wstart', 'wdue', 'winfo', 'due']],
 ]
-const SIDE: (keyof Item)[] = ['status', 'loc', 'oic', 'user', 'dept', 'remarks']
+const SIDE: (keyof Item)[] = ['status', 'site', 'loc', 'lta', 'oic', 'user', 'dept', 'remarks']
 const def = (k: keyof Item) => FS.find((s) => s[0] === k)!
 
 export default function ItemForm() {
-  const { id } = useParams(), items = useItems(), nav = useNavigate(), st = useLocation().state, { user } = useAuth()
+  const { id } = useParams(), items = useItems(), nav = useNavigate(), st = useLocation().state, { user } = useAuth(), masters = useMasters()
   const it = id ? items.find((x) => x.id === id) : undefined
   const [c, setC] = useState<Category>(it ? it.c : st?.c || 'Asset')
   const [v, setV] = useState<Partial<Item>>(it || { status: 'Available' })
@@ -38,17 +45,20 @@ export default function ItemForm() {
   const [docs, setDocs] = useState<{ f: File; t: string; id?: number }[]>([]), [docType, setDocType] = useState<string>(DOC_TYPES[0]), [over, setOver] = useState(false)
   const pick = useRef<HTMLInputElement>(null)
   if (id && !it) return <div className="card">Item not found.</div>
+  const projectOptions = [...new Set([...(user?.role === 'oic' ? user.projects : masters.projects.filter((x) => x.active).map((x) => x.name)), ...(v.projects ?? [])])]
   const k = c[0], ci = 'ALS'.indexOf(k)
-  const hidden = (s: FieldDef) => (it && s[0] === 'qty' ? 'AS' : it && s[0] === 'status' ? 'ALS' : s[3])
+  const hidden = (s: FieldDef) => (it && s[0] === 'qty' ? 'AS' : it && s[0] === 'status' ? 'ALS' : s[0] === 'lkey' && !canSeeKeys(user) ? 'ALS' : s[3])
   const vis = (s: FieldDef) => !hidden(s).includes(k)
-  const val = (n: keyof Item) => String(v[n] ?? '')
+  const val = (n: keyof Item) => (n === 'projects' ? '' : String(v[n] ?? ''))
   const ch = (n: keyof Item) => (e: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setV({ ...v, [n]: e.target.value })
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     const miss = FS.filter((s) => vis(s) && s[4].includes(k) && val(s[0]).trim() === '').map((s) => s[1].split('|')[0])
     if (miss.length) return setErr('Fill in: ' + miss.join(', '))
     const o: Record<string, string | number> = {}
-    FS.filter(vis).forEach((s) => { const x = val(s[0]); o[s[0]] = NUM.includes(s[0]) && x !== '' ? +x : x.trim() })
+    FS.filter((s) => vis(s) && s[0] !== 'projects').forEach((s) => { const x = s[0] === 'cur' ? val('cur') || CURRENCY : val(s[0]); o[s[0]] = NUM.includes(s[0]) && x !== '' ? +x : x.trim() })
+    if (user?.role === 'oic' && !(v.projects?.length)) return setErr('Choose at least one of your projects.')
+    ;(o as Record<string, unknown>).project = v.projects ?? []
     setBusy(true)
     let staged = docs
     if (!it) {
@@ -75,16 +85,28 @@ export default function ItemForm() {
     if (pick.current) pick.current.value = ''
   }
   const drop = (e: DragEvent) => { e.preventDefault(); setOver(false); addDocs(e.dataTransfer.files) }
-  const fld = ([n, l, t, , r, ls]: FieldDef) => {
+  const fld = ([n, l, t, , r, ls, hint]: FieldDef) => {
     const p = l.split('|')
     return (
       <div key={n}>
         <label>{(p[ci] || p[0]) + (r.includes(k) ? ' *' : '')}</label>
-        {t === 'select'
+        {t === 'projects'
+          ? <SearchSelect multi options={projectOptions} value={v.projects ?? []} onChange={(x) => setV({ ...v, projects: x })} placeholder="Search and choose projects…" />
+          : t === 'list'
+          ? <select value={val(n)} onChange={ch(n)}>
+              <option value="">{n === 'sub' ? 'Choose a sub system' : 'None'}</option>
+              {val(n) && !masters[ls as MasterKind].some((x) => x.active && x.name.toLowerCase() === val(n).toLowerCase()) && <option>{val(n)}</option>}
+              {masters[ls as MasterKind].filter((x) => x.active).map((x) => <option key={x.id}>{x.name}</option>)}
+            </select>
+          : t === 'currency'
+            ? <select value={val(n) || CURRENCY} onChange={ch(n)}>{CURRENCIES.map((x) => <option key={x}>{x}</option>)}</select>
+            : t === 'select'
           ? <select value={val(n) || 'Available'} onChange={ch(n)}>{['Available', 'Assigned', 'In Use'].map((x) => <option key={x}>{x}</option>)}</select>
           : t === 'textarea'
             ? <textarea rows={3} value={val(n)} onChange={ch(n)} />
             : <input type={t} list={ls} value={val(n)} onChange={ch(n)} min={t === 'number' ? 0 : undefined} step={t === 'number' ? 'any' : undefined} />}
+        {t === 'list' && !masters[ls as MasterKind].some((x) => x.active) && <small>No options yet. {user?.role === 'viewer' ? '' : <Link to="/master-data" style={{ textDecoration: 'underline' }}>Add them in Master data</Link>}.</small>}
+        {hint && <small>{hint}</small>}
       </div>
     )
   }
@@ -129,7 +151,7 @@ export default function ItemForm() {
             </div>
             <div className="card"><small>Record preview</small><h2>{it ? it.id : 'ID generated on save'}</h2>
               {val('desc') || '—'}<br /><StatusBadge s={it ? it.status : val('status') || 'Available'} /><br />
-              <small>{val('project') || 'No project'}{val('oic') ? ` · Responsible: ${val('oic')}` : ''}</small>
+              <small>{(v.projects ?? []).join(', ') || 'No project'}{val('oic') ? ` · Responsible: ${val('oic')}` : ''}</small>
             </div>
             <div className="er">{err}</div>
             <div className="acts">

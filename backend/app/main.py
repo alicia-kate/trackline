@@ -4,7 +4,7 @@ from fastapi.responses import JSONResponse
 from app.core.config import settings
 from app.core.deps import csrf_guard
 from app.core.errors import ServiceError
-from app.routers import attachments, auth, imports, items, masters, requests, users
+from app.routers import attachments, auth, contracts, imports, items, masters, requests, users
 
 app = FastAPI(
     title="Trackline API",
@@ -35,6 +35,7 @@ app.include_router(items.router)
 app.include_router(masters.router)
 app.include_router(requests.router)
 app.include_router(attachments.router)
+app.include_router(contracts.router)
 app.include_router(imports.router)
 
 

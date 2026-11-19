@@ -75,23 +75,32 @@ class Item(Base):
         CheckConstraint("category IN ('Asset','License','Spare')", name="ck_items_category"),
         # Blank values are stored as NULL, so only real values must be unique.
         Index("uq_items_mg_no", "mg_no", unique=True, postgresql_where=text("mg_no IS NOT NULL")),
-        Index("uq_items_asset_serial", "serial_no", unique=True, postgresql_where=text("category = 'Asset' AND serial_no IS NOT NULL")),
+        # NA means "this asset has no serial number", so it may repeat.
+        Index("uq_items_asset_serial", "serial_no", unique=True, postgresql_where=text("category = 'Asset' AND serial_no IS NOT NULL AND upper(serial_no) <> 'NA'")),
     )
 
     id: Mapped[str] = mapped_column(String(20), primary_key=True)  # e.g. AST-1001
+    project_rows: Mapped[list["ItemProject"]] = relationship(lazy="selectin", cascade="all, delete-orphan", order_by="ItemProject.project")
     category: Mapped[str] = mapped_column(String(10))
     description: Mapped[str] = mapped_column(String(200))
     make: Mapped[str | None] = mapped_column(String(100))
     model: Mapped[str | None] = mapped_column(String(100))
-    serial_no: Mapped[str | None] = mapped_column(String(120))  # serial number, license key or part number
+    serial_no: Mapped[str | None] = mapped_column(String(120))  # assets only: serial number, or NA when it has none
+    part_no: Mapped[str | None] = mapped_column(String(120))  # assets and spares: part number, or NA when it has none
+    license_key: Mapped[str | None] = mapped_column(String(200))  # licenses only; only admins and inventory managers may see it
+    sub_system: Mapped[str | None] = mapped_column(String(100))  # a name from Master data (subsystems)
+    site: Mapped[str | None] = mapped_column(String(100))  # a name from Master data (sites); `location` below is the room / rack inside it
+    lta_ref: Mapped[str | None] = mapped_column(String(100))  # a name from Master data (lta_refs)
     mg_no: Mapped[str | None] = mapped_column(String(50))
     qty: Mapped[int] = mapped_column(Integer, server_default=text("1"))
     min_qty: Mapped[int] = mapped_column(Integer, server_default=text("0"))
     purchase_date: Mapped[date | None] = mapped_column(Date)
     cost: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
-    project: Mapped[str | None] = mapped_column(String(100))
+    currency: Mapped[str] = mapped_column(String(3), server_default=text("'SGD'"))  # what `cost` is in
     vendor: Mapped[str | None] = mapped_column(String(100))
+    support_vendor: Mapped[str | None] = mapped_column(String(100))  # who gives the warranty / support when that is not the supplier
     expiry_date: Mapped[date | None] = mapped_column(Date)  # license renewal / expiry
+    support_start: Mapped[date | None] = mapped_column(Date)  # warranty or support start
     warranty_expiry: Mapped[date | None] = mapped_column(Date)  # warranty or support end (assets)
     purpose: Mapped[str | None] = mapped_column(String(500))  # what the item is used for (`description` holds the item's name)
     warranty_info: Mapped[str | None] = mapped_column(String(300))  # warranty / support terms, contract no., who to call
@@ -104,6 +113,10 @@ class Item(Base):
     active: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    @property
+    def projects(self) -> list[str]:
+        return [p.project for p in self.project_rows]
 
 
 class ItemHistory(Base):
@@ -121,14 +134,50 @@ class MasterRow(Base):
     __tablename__ = "master_data"
     __table_args__ = (
         UniqueConstraint("kind", "name", name="uq_master_kind_name"),
-        CheckConstraint("kind IN ('projects','vendors','locations','departments')", name="ck_master_kind"),
+        CheckConstraint("kind IN ('projects','vendors','locations','departments','subsystems','sites','lta_refs')", name="ck_master_kind"),
     )
 
     id: Mapped[int] = mapped_column(Integer, Identity(always=True), primary_key=True)
-    kind: Mapped[str] = mapped_column(String(20))
+    kind: Mapped[str] = mapped_column(String(20))  # 'locations' is no longer used: location is free text now
     name: Mapped[str] = mapped_column(String(100))
     active: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
     data: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
+
+
+class VendorContract(Base):
+    """One contract with a vendor. A vendor can have many; each can carry several documents."""
+    __tablename__ = "vendor_contracts"
+    __table_args__ = (UniqueConstraint("vendor_id", "ref_no", name="uq_contract_vendor_ref"),)
+
+    id: Mapped[int] = mapped_column(Integer, Identity(always=True), primary_key=True)
+    vendor_id: Mapped[int] = mapped_column(ForeignKey("master_data.id", ondelete="RESTRICT"), index=True)
+    ref_no: Mapped[str] = mapped_column(String(100))
+    title: Mapped[str | None] = mapped_column(String(200))
+    start_date: Mapped[date | None] = mapped_column(Date)
+    end_date: Mapped[date | None] = mapped_column(Date)
+    remarks: Mapped[str | None] = mapped_column(String(1000))
+    active: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    created_by: Mapped[str] = mapped_column(String(50))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ContractDocument(Base):
+    __tablename__ = "contract_documents"
+    __table_args__ = (CheckConstraint("status IN ('active','deleted')", name="ck_contract_docs_status"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    contract_id: Mapped[int] = mapped_column(ForeignKey("vendor_contracts.id", ondelete="CASCADE"), index=True)
+    doc_type: Mapped[str] = mapped_column(String(30))
+    original_name: Mapped[str] = mapped_column(String(255))  # shown to people, never used as a path
+    stored_path: Mapped[str] = mapped_column(String(400), unique=True)  # relative to STORAGE_ROOT
+    content_type: Mapped[str] = mapped_column(String(100))
+    size_bytes: Mapped[int] = mapped_column(BigInteger)
+    sha256: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(10), server_default=text("'active'"))
+    uploaded_by: Mapped[str] = mapped_column(String(50))
+    uploaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    deleted_by: Mapped[str | None] = mapped_column(String(50))
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class ChangeRequest(Base):
@@ -200,3 +249,12 @@ class StockMovement(Base):
     issued_to: Mapped[str | None] = mapped_column(String(100))
     remarks: Mapped[str | None] = mapped_column(String(500))
     by: Mapped[str | None] = mapped_column(String(120))
+
+
+class ItemProject(Base):
+    """Which projects an item belongs to: several, or none."""
+    __tablename__ = "item_projects"
+    __table_args__ = (Index("ix_item_projects_project", text("lower(project)")),)
+
+    item_id: Mapped[str] = mapped_column(ForeignKey("items.id", ondelete="CASCADE"), primary_key=True)
+    project: Mapped[str] = mapped_column(String(100), primary_key=True)

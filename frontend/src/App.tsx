@@ -14,9 +14,10 @@ import AuditTrail from './pages/AuditTrail'
 import MasterData from './pages/MasterData'
 import Users from './pages/Users'
 import UserForm from './pages/UserForm'
-import { EntityDetail, EntityList } from './pages/Entities'
+import { EntityDetail } from './pages/Entities'
 import Approvals from './pages/Approvals'
 import Import from './pages/Import'
+import Docs from './pages/Docs'
 
 export default function App() {
   const { user, loading } = useAuth()
@@ -33,19 +34,20 @@ export default function App() {
         {w && <Route path="inventory/import" element={<Import />} />}
         <Route path="inventory/:id" element={<ItemDetail />} />
         {w && <Route path="inventory/:id/edit" element={<ItemForm />} />}
-        <Route path="projects" element={<EntityList kind="projects" />} />
+        <Route path="projects" element={<Navigate to="/master-data?kind=projects" replace />} />
         <Route path="projects/:name" element={<EntityDetail kind="projects" />} />
-        <Route path="vendors" element={<EntityList kind="vendors" />} />
+        <Route path="vendors" element={<Navigate to="/master-data?kind=vendors" replace />} />
         <Route path="vendors/:name" element={<EntityDetail kind="vendors" />} />
         <Route path="spares" element={<Navigate to="/inventory?c=Spare" replace />} />
         <Route path="alerts" element={<Alerts />} />
         <Route path="reports" element={<Reports />} />
         <Route path="audit" element={<AuditTrail />} />
         {(approver || oic) && <Route path="approvals" element={<Approvals />} />}
-        {approver && <Route path="master-data" element={<MasterData />} />}
+        <Route path="master-data" element={<MasterData />} />
         {approver && <Route path="users" element={<Users />} />}
         {admin && <Route path="users/new" element={<UserForm />} />}
         {approver && <Route path="users/:id" element={<UserForm />} />}
+        <Route path="documentation" element={<Docs />} />
         <Route path="account" element={<ChangePassword />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

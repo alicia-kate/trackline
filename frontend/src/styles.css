@@ -297,12 +297,12 @@ td b {
     display: block
 }
 
-tr[onclick] {
-    cursor: pointer
+tbody tr:hover td {
+    background: #eceef1
 }
 
-tr[onclick]:hover td {
-    background: var(--bg)
+tr.rl {
+    cursor: pointer
 }
 
 .bd {
@@ -972,4 +972,125 @@ a.bd {
 .ddm b,
 .ddm small {
     display: block
+}
+
+.pk-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    padding: 8px 10px;
+    border: 1px solid var(--ln);
+    border-radius: 8px;
+    background: var(--card);
+    max-height: 150px;
+    overflow: auto
+}
+
+.pk-list .pk {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    margin: 0
+}
+
+.pk-list .pk input {
+    width: auto
+}
+
+.docs h2 {
+    margin: 0 0 6px
+}
+
+.docs h3 {
+    margin: 22px 0 6px;
+    font-size: 15px
+}
+
+.docs p,
+.docs li {
+    line-height: 1.75
+}
+
+.docs ul,
+.docs ol {
+    padding-left: 22px;
+    margin: 8px 0 14px
+}
+
+.docs li {
+    margin-bottom: 8px
+}
+
+.docs .tip {
+    background: var(--bb);
+    border-radius: 8px;
+    padding: 12px 14px;
+    margin: 14px 0;
+    line-height: 1.7
+}
+
+.ss {
+    position: relative
+}
+
+.ss-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 6px
+}
+
+.ss-chips .bd {
+    background: var(--bb);
+    color: var(--bl, #2457d6)
+}
+
+.ss-chips button {
+    border: 0;
+    background: none;
+    cursor: pointer;
+    font-size: 14px;
+    padding: 0 0 0 4px;
+    color: inherit
+}
+
+.ss-list {
+    position: absolute;
+    z-index: 30;
+    left: 0;
+    right: 0;
+    top: 100%;
+    margin: 4px 0 0;
+    padding: 4px;
+    list-style: none;
+    max-height: 240px;
+    overflow: auto;
+    background: var(--card, #fff);
+    border: 1px solid var(--ln);
+    border-radius: 8px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, .12)
+}
+
+.ss-list li {
+    padding: 8px 10px;
+    border-radius: 6px;
+    cursor: pointer
+}
+
+.ss-list li:hover {
+    background: #eceef1
+}
+
+.ss-list li.on {
+    font-weight: 600
+}
+
+.nh {
+    font-weight: 700;
+    color: var(--tx, #1a1d23)
+}
+
+.docs .sub h3:first-child {
+    margin-top: 20px;
+    font-size: 16px
 }

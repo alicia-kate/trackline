@@ -11,7 +11,8 @@ from app.schemas import LinkItemsIn
 from app.services import attachments
 
 router = APIRouter(prefix="/api", tags=["attachments"])
-anyone = require_role("admin", "manager", "oic", "viewer")
+# Viewers are read-only on item data and may not see attachments at all (not the list, not the files).
+anyone = require_role("admin", "manager", "oic")
 INLINE = {"application/pdf", "image/png", "image/jpeg"}  # shown in the browser; everything else downloads
 
 

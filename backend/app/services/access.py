@@ -32,17 +32,27 @@ def assigned(user: User) -> set[str]:
     return {p.strip().lower() for p in user.projects}
 
 
-def in_scope(user: User, project: object) -> bool:
-    return user.role != "oic" or str(project or "").strip().lower() in assigned(user)
+def _names(projects: object) -> list[str]:
+    items = projects if isinstance(projects, (list, tuple, set)) else [projects]
+    return [str(p).strip().lower() for p in items if p not in (None, "") and str(p).strip()]
 
 
-def require_project(user: User, project: object) -> None:
-    if not in_scope(user, project):
-        raise ServiceError(403, "OUT_OF_SCOPE", "You can only work in the projects you are assigned to. Request access to another project from the Inventory page.")
+def in_scope(user: User, projects: object) -> bool:
+    """An OIC/User sees an item when at least one of its projects is theirs."""
+    return user.role != "oic" or any(p in assigned(user) for p in _names(projects))
+
+
+def require_project(user: User, projects: object) -> None:
+    """An OIC/User may only put items into their own projects, and must name at least one (or they could not see the item afterwards)."""
+    if user.role != "oic":
+        return
+    names = _names(projects)
+    if not names or any(p not in assigned(user) for p in names):
+        raise ServiceError(403, "OUT_OF_SCOPE", "Choose only projects you are assigned to (at least one). Request access to another project from the Inventory page.")
 
 
 def can_see(user: User, item: Item) -> bool:
-    return in_scope(user, item.project)
+    return in_scope(user, item.projects)
 
 
 def require_visible(user: User, item: Item) -> None:

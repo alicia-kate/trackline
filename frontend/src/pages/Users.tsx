@@ -26,7 +26,7 @@ export default function Users() {
           <thead><tr><th>Username</th><th>Full name</th><th>Role</th><th>Projects</th><th>Status</th><th>Last sign-in</th></tr></thead>
           <tbody>
             {rows.map((r) => (
-              <tr key={r.id} onClick={() => nav(`/users/${r.id}`)}>
+              <tr key={r.id} className="rl" onClick={() => nav(`/users/${r.id}`)}>
                 <td><b>{r.username}</b>{r.id === me?.id && <small>You</small>}</td><td>{r.full_name || '—'}</td><td>{ROLE_LABEL[r.role]}</td>
                 <td>{r.role === 'oic' ? r.projects.join(', ') || '—' : 'All projects'}</td>
                 <td>{r.is_active ? <span className="bd gr">Active</span> : <span className="bd">Inactive</span>}{r.must_change_password && <> <span className="bd am">Must change password</span></>}</td>

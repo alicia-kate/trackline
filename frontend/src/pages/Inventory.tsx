@@ -3,16 +3,17 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useItems } from '../api/items'
 import { useMasters } from '../api/masters'
 import { requestAccess } from '../api/requests'
+import SearchSelect from '../components/SearchSelect'
 import { useAuth } from '../api/auth'
 import { canWrite, isOic } from '../lib/permissions'
-import { daysLeft, expiryOf, STATUSES } from '../lib/rules'
+import { daysLeft, expiryOf, inProject, projectNames, projectText, STATUSES } from '../lib/rules'
 import { StatusBadge, DueCell } from '../components/Badges'
 import { exportXlsx, exportPdf, ITEM_HEAD, itemRow } from '../lib/export'
 import Spares from './Spares'
 import type { Item } from '../types'
 
-interface Filters { q: string; c: string; s: string; p: string; l: string; o: string; v: string; r: string; x: boolean }
-const EMPTY: Filters = { q: '', c: '', s: '', p: '', l: '', o: '', v: '', r: '', x: false }
+interface Filters { q: string; c: string; s: string; p: string; l: string; o: string; v: string; r: string; u: string; x: boolean }
+const EMPTY: Filters = { q: '', c: '', s: '', p: '', l: '', o: '', v: '', r: '', u: '', x: false }
 const inRange = (i: Item, r: string) => { const l = daysLeft(expiryOf(i)); return !r || (l != null && (r === 'od' ? l < 0 : l >= 0 && l <= +r)) }
 
 function AddMenu({ cat }: { cat: string }) {
@@ -69,7 +70,7 @@ export default function Inventory() {
   const [f, setF] = useState({ ...EMPTY, c: sp.get('c') ?? '', p: sp.get('p') ?? '', l: sp.get('l') ?? '' })
   const set = (k: keyof Filters) => (e: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.type === 'checkbox' ? (e.target as HTMLInputElement).checked : e.target.value })
   const u = (k: keyof Item) => [...new Set(items.map((i) => String(i[k] ?? '')).filter(Boolean))].sort()
-  const rows = items.filter((i) => (f.x || i.active) && (!f.c || i.c === f.c) && (!f.s || i.status === f.s) && (!f.p || i.project === f.p) && (!f.l || i.loc === f.l)
+  const rows = items.filter((i) => (f.x || i.active) && (!f.c || i.c === f.c) && (!f.s || i.status === f.s) && (!f.p || inProject(i, f.p)) && (!f.l || i.site === f.l) && (!f.u || i.sub === f.u)
     && (!f.o || i.oic === f.o) && (!f.v || i.vendor === f.v) && (!f.q || (i.id + i.mg + i.desc + i.use + i.sn + i.make + i.model).toLowerCase().includes(f.q.toLowerCase())) && inRange(i, f.r))
   const sel = (k: Exclude<keyof Filters, 'x'>, l: string, a: string[]) => (
     <div key={k}><label>{l}</label>
@@ -94,7 +95,7 @@ export default function Inventory() {
           <label style={{ margin: 0 }}><input type="checkbox" checked={f.x} onChange={set('x')} style={{ width: 'auto' }} /> Show inactive</label>
         </div>
         <div className="f2">
-          {sel('c', 'Category', ['Asset', 'License', 'Spare'])}{sel('s', 'Status', STATUSES)}{sel('p', 'Project', u('project'))}{sel('l', 'Location / site', u('loc'))}
+          {sel('c', 'Category', ['Asset', 'License', 'Spare'])}{sel('s', 'Status', STATUSES)}<div><label>Project</label><SearchSelect options={projectNames(items)} value={f.p ? [f.p] : []} onChange={(x) => setF({ ...f, p: x[0] ?? '' })} placeholder="Search projects…" emptyLabel="All" /></div>{sel('l', 'Site', u('site'))}{sel('u', 'Sub system', u('sub'))}
           {sel('o', 'OIC', u('oic'))}{sel('v', 'Vendor', u('vendor'))}
           <div><label>Renewal / expiry</label>
             <select value={f.r} onChange={set('r')}>
@@ -107,12 +108,12 @@ export default function Inventory() {
       <div className="card">
         <h2>All inventory</h2><small>{rows.length} of {items.length} records</small>
         <div className="sc"><table>
-          <thead><tr><th>Item</th><th>Category</th><th>Project / site</th><th>OIC / current user</th><th>Status</th><th>Renewal / warranty</th></tr></thead>
+          <thead><tr><th>Item</th><th>Category</th><th>Project / site / location</th><th>OIC / current user</th><th>Status</th><th>Renewal / warranty</th></tr></thead>
           <tbody>
             {rows.map((i) => (
-              <tr key={i.id} onClick={() => nav(`/inventory/${i.id}`)}>
+              <tr key={i.id} className="rl" onClick={() => nav(`/inventory/${i.id}`)}>
                 <td><b>{i.desc}</b><small>{i.id}{i.sn && i.c === 'Asset' ? ` · SN ${i.sn}` : ''}{i.mg ? ` · MG ${i.mg}` : ''}{i.c === 'License' ? ` · ${i.qty} seats` : i.c === 'Spare' ? ` · ${i.qty} units` : ''}</small></td>
-                <td>{i.c}</td><td>{i.project}<br /><small>{i.loc}</small></td>
+                <td>{i.c}</td><td>{projectText(i, 'No project')}<br /><small>{[i.site, i.loc].filter(Boolean).join(' · ')}</small></td>
                 <td>{i.oic}<br /><small>{i.user || 'Unassigned'}{i.dept ? ` · ${i.dept}` : ''}</small></td>
                 <td><StatusBadge s={i.status} />{!i.active && <> <span className="bd">Inactive</span></>}</td><td><DueCell i={i} /></td>
               </tr>

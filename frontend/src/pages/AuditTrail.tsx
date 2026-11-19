@@ -19,7 +19,7 @@ export default function AuditTrail() {
     if (r.status !== 'pending') out.push({ ...base, t: r.decidedAt ?? r.at, a: r.status === 'approved' ? 'Request approved' : 'Request rejected', n: r.summary + (r.note ? ' · ' + r.note : ''), by: r.decidedBy ?? '' })
     return out
   })
-  const all: Ev[] = [...items.flatMap((i) => i.hist.map((h) => ({ ...h, id: i.id, desc: i.desc, project: i.project, c: i.c as string }))), ...rev].sort((a, b) => b.t.localeCompare(a.t))
+  const all: Ev[] = [...items.flatMap((i) => i.hist.map((h) => ({ ...h, id: i.id, desc: i.desc, project: i.projects.join(', '), c: i.c as string }))), ...rev].sort((a, b) => b.t.localeCompare(a.t))
   const rows = all.filter((e) => (!ev || e.a === ev) && (!p || e.project === p) && (!c || e.c === c) && (!q || (e.id + e.desc + e.by + e.a + e.n).toLowerCase().includes(q.toLowerCase())))
   const cur = rows.find((e) => keyOf(e) === sel) ?? rows[0]
   const u = (f: (e: Ev) => string) => [...new Set(all.map(f).filter(Boolean))].sort()

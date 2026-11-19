@@ -7,15 +7,18 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import ServiceError
 from app.core.timefmt import fmt
-from app.models import Item, ItemHistory, StockMovement, User
+from app.models import Item, ItemHistory, ItemProject, StockMovement, User
 from app.repositories import audit
 from app.services import access
-from app.services.rules import (ACTIONS, BASE, CATEGORIES, CREATE_STATUSES, DATE_FIELDS, LABEL, NUM_FIELDS, PREFIX, REQUIRED, TEXT_FIELDS, can_do)
+from app.models import MasterRow
+from app.services.rules import (ACTIONS, BASE, CATEGORIES, CREATE_STATUSES, CURRENCIES, DATE_FIELDS, LABEL, LIMITS, LIST_FIELDS, NA_FIELDS, NUM_FIELDS, PREFIX, REQUIRED,
+                                REQUIRED_IMPORT, STAFF_ONLY, TEXT_FIELDS, can_do, is_na)
 
 # frontend field name -> model attribute
-ATTR = {"desc": "description", "make": "make", "model": "model", "sn": "serial_no", "mg": "mg_no", "project": "project", "vendor": "vendor", "loc": "location",
-        "oic": "oic", "user": "used_by", "dept": "department", "remarks": "remarks", "qty": "qty", "min": "min_qty", "cost": "cost", "date": "purchase_date", "due": "expiry_date",
-        "wdue": "warranty_expiry", "winfo": "warranty_info", "use": "purpose"}
+ATTR = {"desc": "description", "make": "make", "model": "model", "sn": "serial_no", "part": "part_no", "lkey": "license_key", "mg": "mg_no",
+        "vendor": "vendor", "svendor": "support_vendor", "sub": "sub_system", "site": "site", "lta": "lta_ref", "loc": "location",
+        "oic": "oic", "user": "used_by", "dept": "department", "remarks": "remarks", "qty": "qty", "min": "min_qty", "cost": "cost", "cur": "currency",
+        "date": "purchase_date", "due": "expiry_date", "wstart": "support_start", "wdue": "warranty_expiry", "winfo": "warranty_info", "use": "purpose"}
 
 
 def _today() -> date:
@@ -32,12 +35,20 @@ def _num(v: Decimal | int | None) -> int | float | str:
     return int(v) if v == int(v) else float(v)
 
 
-def to_out(i: Item, hist: list[ItemHistory]) -> dict:
-    """The JSON shape the frontend already understands."""
+def sees_secrets(user: User | None) -> bool:
+    """Only admins and inventory managers may read license keys."""
+    return user is not None and user.role in ("admin", "manager")
+
+
+def to_out(i: Item, hist: list[ItemHistory], staff: bool = False) -> dict:
+    """The JSON shape the frontend already understands. `staff` is whether the reader may see license keys."""
     return {
-        "id": i.id, "c": i.category, "desc": i.description, "make": i.make or "", "model": i.model or "", "sn": i.serial_no or "", "mg": i.mg_no or "",
-        "qty": i.qty, "min": i.min_qty, "date": _iso(i.purchase_date), "cost": _num(i.cost), "project": i.project or "", "vendor": i.vendor or "",
-        "due": _iso(i.expiry_date), "wdue": _iso(i.warranty_expiry), "winfo": i.warranty_info or "", "use": i.purpose or "", "status": i.status, "loc": i.location or "", "oic": i.oic or "", "user": i.used_by or "", "dept": i.department or "",
+        "id": i.id, "c": i.category, "desc": i.description, "make": i.make or "", "model": i.model or "", "sn": i.serial_no or "", "part": i.part_no or "",
+        "lkey": (i.license_key or "") if staff else "", "mg": i.mg_no or "",
+        "qty": i.qty, "min": i.min_qty, "date": _iso(i.purchase_date), "cost": _num(i.cost), "cur": i.currency or "SGD", "projects": i.projects, "vendor": i.vendor or "",
+        "svendor": i.support_vendor or "", "sub": i.sub_system or "", "site": i.site or "", "lta": i.lta_ref or "",
+        "due": _iso(i.expiry_date), "wstart": _iso(i.support_start), "wdue": _iso(i.warranty_expiry), "winfo": i.warranty_info or "", "use": i.purpose or "", "status": i.status,
+        "loc": i.location or "", "oic": i.oic or "", "user": i.used_by or "", "dept": i.department or "",
         "remarks": i.remarks or "", "active": i.active,
         "hist": [{"t": fmt(h.at), "a": h.action, "n": h.note or "", "by": h.by or ""} for h in hist],
     }
@@ -63,7 +74,7 @@ def list_all(db: Session, user: User | None = None) -> list[dict]:
     expire_licenses(db)
     q = select(Item).order_by(Item.id)
     if user is not None and user.role == "oic":
-        q = q.where(func.lower(func.trim(Item.project)).in_(sorted(access.assigned(user)) or [""]))
+        q = q.where(Item.project_rows.any(func.lower(func.trim(ItemProject.project)).in_(sorted(access.assigned(user)) or [""])))
     rows = db.scalars(q).all()
     hq = select(ItemHistory).order_by(ItemHistory.at.desc(), ItemHistory.id.desc())
     if user is not None and user.role == "oic":
@@ -71,7 +82,8 @@ def list_all(db: Session, user: User | None = None) -> list[dict]:
     hist: dict[str, list[ItemHistory]] = {}
     for h in db.scalars(hq):
         hist.setdefault(h.item_id, []).append(h)
-    return [to_out(i, hist.get(i.id, [])) for i in rows]
+    staff = sees_secrets(user)
+    return [to_out(i, hist.get(i.id, []), staff) for i in rows]
 
 
 def get_model(db: Session, item_id: str) -> Item:
@@ -86,7 +98,7 @@ def get_out(db: Session, item_id: str, user: User | None = None) -> dict:
     if user is not None:
         access.require_visible(user, i)
     h = db.scalars(select(ItemHistory).where(ItemHistory.item_id == item_id).order_by(ItemHistory.at.desc(), ItemHistory.id.desc())).all()
-    return to_out(i, list(h))
+    return to_out(i, list(h), sees_secrets(user))
 
 
 def movements(db: Session, user: User, item_id: str) -> list[dict]:
@@ -100,6 +112,34 @@ def movements(db: Session, user: User, item_id: str) -> list[dict]:
 
 # ---------- cleaning input ----------
 
+def _clean_projects(v) -> list[str]:
+    """A list of project names (or one name, or nothing). Duplicates are dropped."""
+    names = [] if v in (None, "") else (list(v) if isinstance(v, (list, tuple)) else [v])
+    out: list[str] = []
+    for n in names:
+        n = str(n).strip()
+        if not n:
+            continue
+        if len(n) > 100:
+            raise ServiceError(422, "TOO_LONG", "A project name can be up to 100 characters.")
+        if n.lower() not in {x.lower() for x in out}:
+            out.append(n)
+    if len(out) > 30:
+        raise ServiceError(422, "TOO_MANY", "An item can be in up to 30 projects.")
+    return out
+
+
+def _set_projects(item: Item, names: list[str]) -> None:
+    keep = {n.lower(): n for n in names}
+    for r in list(item.project_rows):
+        if r.project.lower() not in keep:
+            item.project_rows.remove(r)
+    have = {r.project.lower() for r in item.project_rows}
+    for n in names:
+        if n.lower() not in have:
+            item.project_rows.append(ItemProject(project=n))
+
+
 def _clean(fields: dict, category: str) -> dict:
     """Returns {frontend key: python value}. Blank text becomes None. Unknown keys are ignored."""
     out: dict = {}
@@ -107,11 +147,20 @@ def _clean(fields: dict, category: str) -> dict:
         if k in fields:
             v = fields[k]
             v = None if v is None else str(v).strip()
-            if k == "winfo" and v and len(v) > 300:
-                raise ServiceError(422, "TOO_LONG", "Warranty / support terms can be up to 300 characters.")
-            if k == "use" and v and len(v) > 500:
-                raise ServiceError(422, "TOO_LONG", "Description can be up to 500 characters.")
+            if k in NA_FIELDS and v and is_na(v):
+                v = "NA"  # NA, n/a, N.A. all mean "none"
+            if v and len(v) > LIMITS[k]:
+                names = {"winfo": "Warranty / support terms", "use": "Description"}
+                raise ServiceError(422, "TOO_LONG", f"{names.get(k, LABEL.get(k, k.title()))} can be up to {LIMITS[k]} characters.")
+            if k == "cur":
+                v = v.upper() if v else None
+                if not v:
+                    continue  # blank keeps the current currency (SGD for a new item)
+                if v not in CURRENCIES:
+                    raise ServiceError(422, "BAD_CURRENCY", "Choose a currency from the list.")
             out[k] = v or None
+    if "project" in fields:
+        out["project"] = _clean_projects(fields["project"])
     for k in NUM_FIELDS:
         if k in fields:
             v = fields[k]
@@ -151,7 +200,7 @@ def _check_duplicates(db: Session, category: str, o: dict, self_id: str | None) 
             q = q.where(Item.id != self_id)
         if db.scalar(q.limit(1)):
             raise ServiceError(409, "DUPLICATE", "That MG No already exists.")
-    if category == "Asset" and o.get("sn"):
+    if category == "Asset" and o.get("sn") and not is_na(o["sn"]):  # NA means "no serial number": it may repeat
         q = select(Item.id).where(Item.category == "Asset", Item.serial_no == o["sn"])
         if self_id:
             q = q.where(Item.id != self_id)
@@ -159,26 +208,62 @@ def _check_duplicates(db: Session, category: str, o: dict, self_id: str | None) 
             raise ServiceError(409, "DUPLICATE", "That serial number already exists.")
 
 
-def validate_create(db: Session, category: str, fields: dict) -> dict:
+# Which categories a field belongs to (A = Asset, L = License, S = Spare). A field sent for another category is ignored.
+APPLIES = {"sn": "A", "part": "AS", "lkey": "L", "svendor": "AL", "wstart": "A"}
+
+
+def _applicable(category: str, o: dict) -> dict:
+    for k, cats in APPLIES.items():
+        if k in o and category[0] not in cats:
+            del o[k]
+    return o
+
+
+def _check_lists(db: Session, o: dict, current: Item | None = None) -> dict:
+    """Sub system, Site and LTA reference must be names from Master data. An old value the item already has is kept even if it was deactivated since."""
+    for k, kind in LIST_FIELDS.items():
+        v = o.get(k)
+        if not v:
+            continue
+        have = getattr(current, ATTR[k], None) if current is not None else None
+        if have and have.lower() == v.lower():
+            o[k] = have
+            continue
+        row = db.scalar(select(MasterRow).where(MasterRow.kind == kind, func.lower(MasterRow.name) == v.lower()))
+        if row is None or not row.active:
+            raise ServiceError(422, "NOT_IN_LIST", f"{LABEL[k]} '{v}' is not in the list. An admin or inventory manager can add it under Master data.")
+        o[k] = row.name
+    return o
+
+
+def _missing_text(keys: list[str]) -> str:
+    text_ = ", ".join(LABEL[k] for k in keys)
+    return f"Fill in: {text_}" + (". Write NA for a part or serial number the item does not have." if any(k in NA_FIELDS for k in keys) else "")
+
+
+def validate_create(db: Session, category: str, fields: dict, importing: bool = False) -> dict:
+    """`importing` is a bulk import (no project column; the project is picked on the Import page)."""
     if category not in CATEGORIES:
         raise ServiceError(422, "BAD_CATEGORY", "Category must be Asset, License or Spare.")
-    o = _clean(fields, category)
-    missing = [LABEL[k] for k in REQUIRED[category] if o.get(k) in (None, "")]
+    o = _applicable(category, _clean(fields, category))
+    missing = [k for k in (REQUIRED_IMPORT if importing else REQUIRED)[category] if o.get(k) in (None, "")]
     if missing:
-        raise ServiceError(422, "MISSING", "Fill in: " + ", ".join(missing))
+        raise ServiceError(422, "MISSING", _missing_text(missing))
+    _check_lists(db, o)
     _check_duplicates(db, category, o, None)
     return o
 
 
 def validate_update(db: Session, item_id: str, fields: dict) -> dict:
     i = get_model(db, item_id)
-    o = _clean(fields, i.category)
+    o = _applicable(i.category, _clean(fields, i.category))
     o.pop("status", None)  # status only changes through actions
     if i.category != "License":
         o.pop("qty", None)  # assets are always 1; spare balances move through stock in / out
     for k in REQUIRED[i.category]:
-        if k in o and o[k] in (None, ""):
-            raise ServiceError(422, "MISSING", f"{LABEL[k]} is required.")
+        if k in o and o[k] in (None, "", []):
+            raise ServiceError(422, "MISSING", f"{LABEL[k]} is required." + (" Write NA if the item has none." if k in NA_FIELDS else ""))
+    _check_lists(db, o, i)
     _check_duplicates(db, i.category, o, item_id)
     return o
 
@@ -202,6 +287,7 @@ def create(db: Session, actor_name: str, actor: User | None, category: str, o: d
             setattr(item, attr, o[k])
     if category == "Asset":
         item.qty = 1
+    _set_projects(item, o.get("project") or [])
     try:
         db.add(item)
         db.flush()
@@ -224,9 +310,14 @@ def _same(a, b) -> bool:
 
 def update(db: Session, actor_name: str, actor: User | None, item_id: str, o: dict, ip: str | None, by: str | None = None) -> str:
     i = get_model(db, item_id)
-    before = to_out(i, [])
+    before = to_out(i, [], staff=True)
     changed = []
     for k, v in o.items():
+        if k == "project":
+            if sorted(x.lower() for x in v) != sorted(x.lower() for x in i.projects):
+                changed.append(k)
+            _set_projects(i, v)
+            continue
         attr = ATTR[k]
         cur = getattr(i, attr)
         cur_cmp = before[k] if k in before else cur
@@ -289,6 +380,10 @@ def check_action(db: Session, item_id: str, action: str, data: dict) -> dict[str
                 raise ValueError
         except (InvalidOperation, ValueError):
             raise ServiceError(422, "BAD_NUMBER", "Renewal cost must be a positive number.")
+    if d.get("cur"):
+        d["cur"] = d["cur"].upper()
+        if d["cur"] not in CURRENCIES:
+            raise ServiceError(422, "BAD_CURRENCY", "Choose a currency from the list.")
     return d
 
 
@@ -301,7 +396,7 @@ def run_action(db: Session, actor_name: str, actor: User | None, item_id: str, a
         d.get("user") and f"To {d['user']}",
         d.get("loc") and f"Location: {d['loc']}",
         d.get("why") and f"Reason: {d['why']}",
-        d.get("cost") and f"Cost: {d['cost']}",
+        d.get("cost") and f"Cost: {d.get('cur') or 'SGD'} {d['cost']}",
         d.get("rem"),
     ] if x)
     if "who" in d:

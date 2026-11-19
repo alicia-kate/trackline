@@ -5,8 +5,8 @@ import { useRequests, decide } from '../api/requests'
 import { canApprove } from '../lib/permissions'
 
 const LABEL: Record<string, string> = {
-  desc: 'Item name', use: 'Description', winfo: 'Warranty / support terms', wdue: 'Warranty / support end date', make: 'Make', model: 'Model', sn: 'Serial / key', mg: 'MG No', qty: 'Quantity', min: 'Reorder level', date: 'Purchase date', cost: 'Cost (SGD)',
-  project: 'Project', vendor: 'Vendor', due: 'Expiry / renewal', loc: 'Location', oic: 'OIC', user: 'User', dept: 'Department', remarks: 'Remarks', status: 'Status',
+  desc: 'Item name', use: 'Description', winfo: 'Warranty / support terms', wdue: 'Warranty / support end date', make: 'Brand / Make', model: 'Model', sn: 'Serial number', part: 'Part number', lkey: 'License key', sub: 'Sub system', site: 'Site', lta: 'LTA reference number', svendor: 'Warranty / support vendor', wstart: 'Warranty / support start date', cur: 'Currency', mg: 'MG No', qty: 'Quantity', min: 'Reorder level', date: 'Purchase date', cost: 'Cost',
+  project: 'Project', vendor: 'Vendor', due: 'Expiry / renewal', loc: 'Location (room / rack)', oic: 'MSI OIC', user: 'User', dept: 'Department', remarks: 'Remarks', status: 'Status',
   who: 'Person', q: 'Quantity', why: 'Reason', rem: 'Remarks', note: 'Reason given', file: 'File', type: 'Document type', size: 'Size',
 }
 

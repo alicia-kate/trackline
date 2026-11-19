@@ -1,12 +1,12 @@
 import { useState, type FormEvent } from 'react'
-import { ACTIONS } from '../lib/rules'
+import { ACTIONS, CURRENCIES, CURRENCY } from '../lib/rules'
 import { submitAction } from '../api/requests'
 import { useAuth } from '../api/auth'
 import type { ActionKey, FieldKey, Item } from '../types'
 
 const F: Record<FieldKey, [string, string, number, string?]> = {
   who: ['Person', 'text', 1, 'pp'], user: ['Issued to (optional)', 'text', 0, 'pp'], dept: ['Department', 'text', 0, 'dd'],
-  loc: ['Location / site', 'text', 0, 'll'], due: ['New expiry date', 'date', 1], cost: ['Renewal cost', 'number', 0],
+  loc: ['Location (room / rack number)', 'text', 0], due: ['New expiry date', 'date', 1], cost: ['Renewal cost', 'number', 0], cur: ['Currency', 'currency', 0],
   q: ['Quantity', 'number', 1], why: ['Reason', 'text', 1], rem: ['Remarks', 'textarea', 0], remr: ['Remarks', 'textarea', 1],
 }
 
@@ -46,7 +46,9 @@ export default function ActionDialog({ item, action, onClose }: { item: Item; ac
           return (
             <div key={k}>
               <label>{l}{r ? ' *' : ''}</label>
-              {t === 'textarea'
+              {t === 'currency'
+                ? <select name="cur" defaultValue={item.cur || CURRENCY}>{CURRENCIES.map((x) => <option key={x}>{x}</option>)}</select>
+                : t === 'textarea'
                 ? <textarea name={name} rows={2} required={!!r} />
                 : <input name={name} type={t} required={!!r} list={ls} min={t === 'number' ? 0 : undefined} step={t === 'number' ? 'any' : undefined}
                     defaultValue={k === 'dept' ? item.dept : k === 'loc' ? item.loc : ''} />}

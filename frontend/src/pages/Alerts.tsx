@@ -37,7 +37,7 @@ export default function Alerts() {
           <div key={j} className="li">
             <span>
               <b style={{ display: 'inline' }}>{x.t}</b> <span className={'bd ' + (x.k === 'Expired' ? 'rd' : 'am')}>{x.k}</span><br />
-              <small>{x.i.id} · {x.i.project} · {x.i.loc} · OIC {x.i.oic}<br />{x.s}</small>
+              <small>{x.i.id} · {x.i.projects.join(', ') || 'No project'} · {[x.i.site, x.i.loc].filter(Boolean).join(' / ')} · OIC {x.i.oic}<br />{x.s}</small>
             </span>
             <Link className="btn" to={`/inventory/${x.i.id}`}>View</Link>
           </div>

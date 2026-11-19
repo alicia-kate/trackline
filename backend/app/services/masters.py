@@ -8,9 +8,11 @@ from app.repositories import audit
 FIELDS = {
     "projects": ("code", "lead", "site", "description"),
     "vendors": ("contact", "email", "phone"),
-    "locations": ("code", "site"),
     "departments": ("code", "head"),
-}
+    "subsystems": ("description",),
+    "sites": ("code", "address"),
+    "lta_refs": ("description",),
+}  # old "locations" rows stay in the database but are no longer used: an item's location is free text (room / rack) inside its site
 
 
 def _kind(kind: str) -> str:
@@ -24,13 +26,14 @@ def _clean(kind: str, data: dict[str, str]) -> dict[str, str]:
 
 
 def _out(r: MasterRow) -> dict:
-    return {"name": r.name, "active": r.active, **r.data}
+    return {**r.data, "id": r.id, "name": r.name, "active": r.active}
 
 
 def list_all(db: Session) -> dict[str, list[dict]]:
     out: dict[str, list[dict]] = {k: [] for k in FIELDS}
     for r in db.scalars(select(MasterRow).order_by(MasterRow.id)):
-        out[r.kind].append(_out(r))
+        if r.kind in out:  # skips the old, unused "locations" rows
+            out[r.kind].append(_out(r))
     return out
 
 

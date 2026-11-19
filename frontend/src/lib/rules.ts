@@ -5,8 +5,14 @@ export const dn = (n: number) => { const d = new Date(); d.setDate(d.getDate() +
 export const now = () => new Date().toISOString().slice(0, 16).replace('T', ' ')
 export const expiryOf = (i: Item) => (i.c === 'Asset' ? i.wdue : i.c === 'License' ? i.due : '') // warranty end for assets, renewal for licenses
 export const daysLeft = (s: string | null | undefined): number | null => (s ? Math.round((Date.parse(s) - Date.parse(dn(0))) / 864e5) : null)
-export const CURRENCY = 'SGD' // keep in step with CURRENCY in backend/app/services/importer.py
-export const money = (v: number | '' | null | undefined) => (v === '' || v == null ? '' : 'S$' + Number(v).toLocaleString('en-US', { minimumFractionDigits: 2 }))
+export const CURRENCIES = ['SGD', 'USD', 'EUR', 'GBP', 'AUD', 'NZD', 'MYR', 'IDR', 'THB', 'VND', 'PHP', 'INR', 'CNY', 'HKD', 'JPY', 'KRW', 'TWD', 'CAD', 'CHF', 'AED'] // keep in step with CURRENCIES in backend/app/services/rules.py
+export const CURRENCY = 'SGD' // the default
+export const money = (v: number | '' | null | undefined, cur?: string) => (v === '' || v == null ? '' : `${cur || CURRENCY} ` + Number(v).toLocaleString('en-US', { minimumFractionDigits: 2 }))
+
+/** Projects as text. An item can be in several projects, or none. */
+export const projectText = (i: Item, none = '') => i.projects.join(', ') || none
+export const inProject = (i: Item, name: string) => i.projects.some((p) => p.trim().toLowerCase() === name.trim().toLowerCase())
+export const projectNames = (items: Item[]) => [...new Set(items.flatMap((i) => i.projects))].sort()
 
 const AL: Category[] = ['Asset', 'License']
 export const ACTIONS: Record<ActionKey, ActionDef> = {
@@ -16,7 +22,7 @@ export const ACTIONS: Record<ActionKey, ActionDef> = {
   return: { t: 'Return', cats: AL, from: ['Assigned', 'In Use'], to: 'Available', fl: ['loc', 'rem'] },
   repair: { t: 'Send for repair', cats: ['Asset'], from: ['Available', 'Assigned', 'In Use'], to: 'Under Repair', fl: ['rem'] },
   fixed: { t: 'Repair completed', cats: ['Asset'], from: ['Under Repair'], to: 'Available', fl: ['loc', 'rem'] },
-  renew: { t: 'Record renewal', cats: ['License'], from: ['Available', 'Assigned', 'In Use', 'Expired'], fl: ['due', 'cost', 'rem'] },
+  renew: { t: 'Record renewal', cats: ['License'], from: ['Available', 'Assigned', 'In Use', 'Expired'], fl: ['due', 'cost', 'cur', 'rem'] },
   in: { t: 'Stock in', cats: ['Spare'], from: ['Available'], fl: ['q', 'why', 'rem'] },
   out: { t: 'Stock out', cats: ['Spare'], from: ['Available'], fl: ['q', 'why', 'user', 'rem'] },
   dispose: { t: 'Dispose', cats: AL, from: ['Available', 'Under Repair', 'Expired'], to: 'Disposed', fl: ['remr'], d: 1 },

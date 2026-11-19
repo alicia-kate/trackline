@@ -31,7 +31,7 @@ export default function Layout() {
   const oic = isOic(user), approver = canApprove(user)
   const pending = useRequests().filter((r) => r.status === 'pending' && r.by !== user?.username).length // waiting for someone else's decision
   const n = getAlerts(items).length
-  const act = (k: 'projects' | 'vendors' | 'locations' | 'departments') => (oic && k === 'projects' ? user?.projects ?? [] : m[k].filter((x) => x.active).map((x) => x.name))
+  const act = (k: 'projects' | 'vendors' | 'departments') => (oic && k === 'projects' ? user?.projects ?? [] : m[k].filter((x) => x.active).map((x) => x.name))
   const link = (to: string, t: string, badge?: number) => (
     <NavLink key={to} to={to} end={to === '/'} className={({ isActive }) => (isActive ? 'on' : '')}>
       {t}{badge != null && <span className="bd am">{badge}</span>}
@@ -45,11 +45,11 @@ export default function Layout() {
         <nav>
           {link('/', 'Overview')}
           {link('/inventory', 'Inventory')}
-          {link('/projects', 'Projects')}
-          {link('/vendors', 'Vendors')}
+          {!approver && link('/master-data', oic ? 'My projects' : 'Projects & vendors')}
           {link('/alerts', 'Alerts', n)}
           {!oic && <>{link('/reports', 'Reports')}{link('/audit', 'Audit trail')}</>}
           {(approver || oic) && link('/approvals', oic ? 'My requests' : 'Approvals', approver ? pending : undefined)}
+          {link('/documentation', 'Documentation')}
           {approver && <><div className="nh">Administration</div>{link('/master-data', 'Master data')}{link('/users', admin ? 'Users & access' : 'Project access')}</>}
         </nav>
         <div className="me">
@@ -62,7 +62,7 @@ export default function Layout() {
         {state === 'loading' && <p className="mu">Loading…</p>}
         {state === 'error' && <div className="card"><p>Could not load the data from the server.</p><button className="btn p" onClick={() => { setState('loading'); reload() }}>Try again</button></div>}
         {state === 'ready' && <Outlet />}
-        {list('pj', ['project'], items, act('projects'))}{list('vv', ['vendor'], items, act('vendors'))}{list('ll', ['loc'], items, act('locations'))}
+        {list('vv', ['vendor'], items, act('vendors'))}
         {list('pp', ['oic', 'user'], items)}{list('dd', ['dept'], items, act('departments'))}
       </main>
     </div>

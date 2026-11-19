@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useItems } from '../api/items'
-import { getAlerts, STATUSES } from '../lib/rules'
+import { getAlerts, inProject, projectNames, STATUSES } from '../lib/rules'
 import { StatusBadge } from '../components/Badges'
 import type { Category } from '../types'
 
@@ -25,12 +25,12 @@ const FlowCard = ({ t, d, n, cat, qs, pills }: { t: string; d: string; n: number
 
 export default function Dashboard() {
   const all = useItems(), nav = useNavigate(), [p0, setP0] = useState(''), [l0, setL0] = useState('')
-  const A = all.filter((i) => i.active && (!p0 || i.project === p0) && (!l0 || i.loc === l0)), a = getAlerts(A)
-  const u = (k: 'project' | 'loc') => [...new Set(all.map((i) => i[k]).filter(Boolean))].sort()
+  const A = all.filter((i) => i.active && (!p0 || inProject(i, p0)) && (!l0 || i.site === l0)), a = getAlerts(A)
+  const u = (k: 'project' | 'site') => (k === 'project' ? projectNames(all) : [...new Set(all.map((i) => i.site).filter(Boolean))].sort())
   const k = (t: string) => a.filter((x) => x.k === t).length
   const n = (c: string) => A.filter((i) => i.c === c).length
-  const pj = [...new Set(A.map((i) => i.project).filter(Boolean))].sort()
-  const cnt = (p: string, c?: string) => A.filter((i) => i.project === p && (!c || i.c === c)).length
+  const pj = projectNames(A)
+  const cnt = (p: string, c?: string) => A.filter((i) => inProject(i, p) && (!c || i.c === c)).length
   const top = [...pj].sort((a, b) => cnt(b) - cnt(a) || a.localeCompare(b)).slice(0, 5)
   const mx = Math.max(1, ...top.map((p) => cnt(p)))
   const qs = (p0 ? '&p=' + encodeURIComponent(p0) : '') + (l0 ? '&l=' + encodeURIComponent(l0) : '')
@@ -39,7 +39,7 @@ export default function Dashboard() {
       <div className="hd"><div><h1>Overview</h1><p className="mu">A clear view of every asset, license and spare across your organisation.</p></div>
         <div className="row" style={{ margin: 0 }}>
           <select value={p0} onChange={(e) => setP0(e.target.value)}><option value="">All projects</option>{u('project').map((x) => <option key={x}>{x}</option>)}</select>
-          <select value={l0} onChange={(e) => setL0(e.target.value)}><option value="">All locations</option>{u('loc').map((x) => <option key={x}>{x}</option>)}</select>
+          <select value={l0} onChange={(e) => setL0(e.target.value)}><option value="">All sites</option>{u('site').map((x) => <option key={x}>{x}</option>)}</select>
         </div>
       </div>
       <div className="flow">
@@ -58,7 +58,7 @@ export default function Dashboard() {
         <div className="card">
           <div className="hd" style={{ margin: '0 0 4px' }}>
             <div><h2>Inventory by project</h2><small>Top {top.length} of {pj.length} · {A.length} records</small></div>
-            <Link className="btn" to="/projects">View all projects</Link>
+            <Link className="btn" to="/master-data?kind=projects">View all projects</Link>
           </div>
           <div className="lg"><span><i className="ca" />Assets</span><span><i className="cl" />Licenses</span><span><i className="cs" />Spares</span></div>
           {top.map((p) => (
@@ -86,8 +86,8 @@ export default function Dashboard() {
           <div className="sc"><table>
             <thead><tr><th>Item</th><th>Project / OIC</th><th>Detail</th><th>Type</th></tr></thead>
             <tbody>{a.slice(0, 5).map((x, j) => (
-              <tr key={j} onClick={() => nav(`/inventory/${x.i.id}`)}>
-                <td><b>{x.i.desc}</b><small>{x.i.id}</small></td><td>{x.i.project}<br /><small>{x.i.oic}</small></td><td>{x.s}</td>
+              <tr key={j} className="rl" onClick={() => nav(`/inventory/${x.i.id}`)}>
+                <td><b>{x.i.desc}</b><small>{x.i.id}</small></td><td>{x.i.projects.join(', ') || 'No project'}<br /><small>{x.i.oic}</small></td><td>{x.s}</td>
                 <td><span className={'bd ' + (x.k === 'Expired' ? 'rd' : 'am')}>{x.k}</span></td>
               </tr>
             ))}</tbody>

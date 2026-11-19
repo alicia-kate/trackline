@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { errorText } from '../api/client'
+import SearchSelect from '../components/SearchSelect'
 import { useAuth } from '../api/auth'
 import { checkImportFile, checkImportRows, commitImport, IMPORT_TEMPLATE_URL } from '../api/imports'
 import { loadAll } from '../api/stores'
@@ -13,8 +14,8 @@ const TAB: Record<Category, string> = { Asset: 'Assets', License: 'Software lice
 const SHEET: Record<Category, string> = { Asset: 'Assets', License: 'Software Licenses', Spare: 'Spares' }
 const STATUS = ['Available', 'Assigned', 'In Use']
 const PAGE = 50
-const MK: Record<string, MasterKind> = { project: 'projects', vendor: 'vendors', loc: 'locations', dept: 'departments' }
-const MK_NAME: Record<MasterKind, string> = { projects: 'project', vendors: 'vendor', locations: 'location', departments: 'department' }
+const MK: Record<string, MasterKind> = { project: 'projects', vendor: 'vendors', site: 'sites', subsys: 'subsystems', lta: 'lta_refs', dept: 'departments' }
+const MK_NAME: Record<MasterKind, string> = { projects: 'project', vendors: 'vendor', subsystems: 'sub system', sites: 'site', lta_refs: 'LTA reference number', departments: 'department' }
 const low = (x: string) => x.trim().toLowerCase()
 const bad = (r: ImportRow) => Object.keys(r.e).length > 0
 const name = (c: ImportCol) => c.h.replace(/\s*\*$/, '')
@@ -29,6 +30,9 @@ export default function Import() {
   const [busy, setBusy] = useState(false), [checking, setChecking] = useState(false), [err, setErr] = useState('')
   const [tab, setTab] = useState<Category>('Asset'), [show, setShow] = useState<'problems' | 'all'>('all'), [page, setPage] = useState(0)
   const [skipOk, setSkipOk] = useState(false), [over, setOver] = useState(false)
+  const oic = user?.role === 'oic'
+  const projectList = oic ? user?.projects ?? [] : m.projects.filter((x) => x.active).map((x) => x.name)
+  const [project, setProject] = useState(oic && user?.projects.length === 1 ? user.projects[0] : '')
   const [result, setResult] = useState<ImportResult | null>(null)
   const seq = useRef(0), timer = useRef<ReturnType<typeof setTimeout>>()
   const pick = useRef<HTMLInputElement>(null)
@@ -46,7 +50,7 @@ export default function Import() {
 
   const options = useMemo(() => ({
     project: [...(user?.role === 'oic' ? user.projects : m.projects.filter((x) => x.active).map((x) => x.name)), ...(acc.projects ?? [])], vendor: [...m.vendors.filter((x) => x.active).map((x) => x.name), ...(acc.vendors ?? [])],
-    loc: [...m.locations.filter((x) => x.active).map((x) => x.name), ...(acc.locations ?? [])], dept: [...m.departments.filter((x) => x.active).map((x) => x.name), ...(acc.departments ?? [])], status: STATUS,
+    site: [...m.sites.filter((x) => x.active).map((x) => x.name), ...(acc.sites ?? [])], subsys: [...m.subsystems.filter((x) => x.active).map((x) => x.name), ...(acc.subsystems ?? [])], lta: [...m.lta_refs.filter((x) => x.active).map((x) => x.name), ...(acc.lta_refs ?? [])], dept: [...m.departments.filter((x) => x.active).map((x) => x.name), ...(acc.departments ?? [])], status: STATUS,
   } as Record<string, string[]>), [m, acc, user])
 
   // Values the server could not find in Master data, grouped so one decision covers every row that uses them.
@@ -72,10 +76,11 @@ export default function Import() {
   const upload = async (file: File | undefined) => {
     if (!file) return
     if (rows.length && !result && !window.confirm('This replaces everything on this page, including any edits you made. Continue?')) return
+    if (oic && !project) return setErr('Choose the project for these items first. You can only import into a project you are assigned to.')
     if (!/\.xlsx$/i.test(file.name)) return setErr('Choose an Excel file (.xlsx). Download the template to get the right format.')
     setBusy(true); setErr(''); setResult(null); seq.current++; clearTimeout(timer.current)
     try {
-      const r = await checkImportFile(file)
+      const r = await checkImportFile(file, project)
       setAcc({}); setChk(r); setRows(r.rows); setFileName(file.name); setSkipOk(false); setPage(0)
       const first = CATS.find((c) => r.rows.some((x) => x.c === c && bad(x))) ?? CATS.find((c) => r.rows.some((x) => x.c === c)) ?? 'Asset'
       setTab(first); setShow(r.rows.some(bad) ? 'problems' : 'all')
@@ -85,18 +90,19 @@ export default function Import() {
   }
 
   // After an edit, wait a moment, then ask the server to check all rows again (duplicates depend on the other rows).
-  const recheck = (next: ImportRow[], a: NewMasters = acc) => {
+  const recheck = (next: ImportRow[], a: NewMasters = acc, pr: string = project) => {
     const mine = ++seq.current
     clearTimeout(timer.current)
     setChecking(true)
     timer.current = setTimeout(async () => {
       try {
-        const r = await checkImportRows(next, a)
+        const r = await checkImportRows(next, a, pr)
         if (mine === seq.current) setRows(r.rows)
       } catch (e) { if (mine === seq.current) setErr(errorText(e)) }
       if (mine === seq.current) setChecking(false)
     }, 700)
   }
+  const changeProject = (v: string) => { setProject(v); if (chk) recheck(rows, acc, v) }
   const edit = (key: string, k: string, v: string) => {
     const next = rows.map((r) => { if (r.key !== key) return r; const e = { ...r.e }; delete e[k]; return { ...r, f: { ...r.f, [k]: v }, e } })
     setRows(next); recheck(next)
@@ -125,7 +131,7 @@ export default function Import() {
   const send = async (onlyValid: boolean) => {
     setBusy(true); setErr('')
     try {
-      const r = await commitImport(rows, onlyValid, acc)
+      const r = await commitImport(rows, onlyValid, acc, project)
       setResult(r)
       await loadAll().catch(() => undefined)
     } catch (e) { setErr(errorText(e)) }
@@ -208,10 +214,27 @@ export default function Import() {
       {err && <div className="er" role="alert">{err}</div>}
 
       <div className="card">
+        <h2>How to use</h2>
+        <p style={{ margin: '6px 0 10px', lineHeight: 1.7 }}>Upload the filled-in template on this page. Trackline checks every row for you, and nothing is saved until you press Import. Any problems are shown row by row, and you can fix them right here on the page.</p>
+        <ol style={{ margin: '6px 0 0', paddingLeft: 20, lineHeight: 1.7 }}>
+          <li>Download the template, fill in the sheet or sheets you need, and save it as .xlsx.</li>
+          <li>Choose the project the items belong to, then upload the file.</li>
+          <li>Review the rows. Fix mistakes in the table, remove rows you do not want, and decide what to do with values that are not in Master data yet.</li>
+          <li>Press Import. {user?.needs_approval ? 'Because you are an OIC/User, the import is sent for approval first.' : 'New item IDs are created automatically.'}</li>
+        </ol>
+        <small>Rows with problems are never imported by accident. You can download them, fix them and upload again.</small>
+      </div>
+
+      <div className="card">
         <h2>1. Get the template</h2>
-        <p className="mu">One workbook with a sheet each for assets, licenses and spares. Project, vendor, location and department are drop-downs filled from your Master data.</p>
+        <p className="mu">One workbook with a sheet each for assets, licenses and spares. Sub system, site, LTA reference number, vendor and status are drop-downs filled from your Master data. The header row is locked.</p>
         <p><a className="btn" href={IMPORT_TEMPLATE_URL}>Download Excel template</a></p>
-        <h2 style={{ marginTop: 18 }}>2. Upload your filled-in file</h2>
+        <h2 style={{ marginTop: 18 }}>2. Choose the project and upload your file</h2>
+        <div style={{ maxWidth: 360, marginBottom: 12 }}>
+          <label>Project for these items{oic ? ' *' : ''}</label>
+          <SearchSelect options={projectList} value={project ? [project] : []} onChange={(x) => changeProject(x[0] ?? '')} placeholder="Search projects…" emptyLabel={oic ? 'Choose a project…' : 'No project'} />
+          <small>{oic ? 'Every item in the file goes into this project.' : 'Optional. Applies to every item in the file. You can also set it on each item later.'}</small>
+        </div>
         <p className="mu">Nothing is saved yet. You will see every row, fix any problems, and then press Import.</p>
         <div className={'drop' + (over ? ' over' : '')} onDragOver={(e) => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); if (!busy) upload(e.dataTransfer.files[0]) }}>
           <div className="row" style={{ margin: 0, justifyContent: 'center' }}>

@@ -42,11 +42,21 @@ class ImportRowIn(BaseModel):
 
 class ImportRowsIn(BaseModel):
     rows: list[ImportRowIn] = Field(min_length=1, max_length=1000)
-    new: dict[str, list[str]] = Field(default_factory=dict, max_length=4)  # Master data the person agreed to add, by kind
+    new: dict[str, list[str]] = Field(default_factory=dict, max_length=8)  # Master data the person agreed to add, by kind
+    project: str = Field("", max_length=100)  # the one project picked for the whole file (the template has no project column)
 
 
 class ImportCommitIn(ImportRowsIn):
     only_valid: bool = False  # off by default: every row must be clean
+
+
+class ContractIn(BaseModel):
+    ref: str = Field(min_length=1, max_length=100)
+    title: str = Field("", max_length=200)
+    start: str = Field("", max_length=10)
+    end: str = Field("", max_length=10)
+    remarks: str = Field("", max_length=1000)
+    active: bool | None = None  # only used when editing: false takes the contract out of use
 
 
 class UserUpdate(BaseModel):
@@ -79,7 +89,7 @@ class PasswordReset(BaseModel):
 
 
 # ---------- inventory ----------
-Scalar = str | int | float | None
+Scalar = str | int | float | list[str] | None
 
 
 class ItemWrite(BaseModel):
