@@ -79,7 +79,7 @@ class Item(Base):
         Index("uq_items_asset_serial", "serial_no", unique=True, postgresql_where=text("category = 'Asset' AND serial_no IS NOT NULL AND upper(serial_no) <> 'NA'")),
     )
 
-    id: Mapped[str] = mapped_column(String(20), primary_key=True)  # e.g. AST-1001
+    id: Mapped[str] = mapped_column(String(20), primary_key=True)
     project_rows: Mapped[list["ItemProject"]] = relationship(lazy="selectin", cascade="all, delete-orphan", order_by="ItemProject.project")
     category: Mapped[str] = mapped_column(String(10))
     description: Mapped[str] = mapped_column(String(200))

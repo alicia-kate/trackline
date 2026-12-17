@@ -5,10 +5,11 @@ import { useRequests, decide } from '../api/requests'
 import { canApprove } from '../lib/permissions'
 
 const LABEL: Record<string, string> = {
-  desc: 'Item name', use: 'Description', winfo: 'Warranty / support terms', wdue: 'Warranty / support end date', make: 'Brand / Make', model: 'Model', sn: 'Serial number', part: 'Part number', lkey: 'License key', sub: 'Sub system', site: 'Site', lta: 'LTA reference number', svendor: 'Warranty / support vendor', wstart: 'Warranty / support start date', cur: 'Currency', mg: 'MG No', qty: 'Quantity', min: 'Reorder level', date: 'Purchase date', cost: 'Cost',
-  project: 'Project', vendor: 'Vendor', due: 'Expiry / renewal', loc: 'Location (room / rack)', oic: 'MSI OIC', user: 'User', dept: 'Department', remarks: 'Remarks', status: 'Status',
+  desc: 'Item name', use: 'Description', winfo: 'Warranty / support terms', wdue: 'Warranty / support end date', make: 'Brand / Make', model: 'Model', sn: 'Serial number', part: 'Part number', lkey: 'Grant Number', sub: 'Sub system', site: 'Site', lta: 'Client Reference Number', svendor: 'Warranty / support vendor', wstart: 'Warranty / support start date', cur: 'Currency', mg: 'MSI Contract Reference', qty: 'Quantity', min: 'Threshold', date: 'Purchase date', cost: 'Cost',
+  project: 'Project', vendor: 'Vendor', due: 'Expiry date', loc: 'Location (e.g. rack number)', oic: 'MSI OIC', user: 'Asset Owner/Custodian', dept: 'Department', remarks: 'Remarks', status: 'Status',
   who: 'Person', q: 'Quantity', why: 'Reason', rem: 'Remarks', note: 'Reason given', file: 'File', type: 'Document type', size: 'Size',
 }
+const label = (category: string, key: string) => key === 'make' && category === 'License' ? 'OEM' : LABEL[key] ?? key
 
 export default function Approvals() {
   const { user } = useAuth()
@@ -33,7 +34,7 @@ export default function Approvals() {
           <div key={r.id} className="li v">
             <b style={{ display: 'inline' }}>{r.summary}</b> <small>by {r.by} · {r.at}{r.itemId && <> · <Link to={`/inventory/${r.itemId}`} style={{ textDecoration: 'underline' }}>{r.itemId}</Link></>}</small>
             <div className="kv">
-              {Object.entries(r.payload).filter(([, v]) => v !== '').map(([k, v]) => <div key={k}><span>{LABEL[k] ?? k}</span>{String(v)}</div>)}
+              {Object.entries(r.payload).filter(([, v]) => v !== '').map(([k, v]) => <div key={k}><span>{label(r.category, k)}</span>{String(v)}</div>)}
             </div>
             {!!r.docs?.length && <div className="kv"><div><span>Documents</span>{r.docs.map((d) => <div key={d.id}><a href={`/api/attachments/${d.id}/file`} target="_blank" rel="noreferrer" style={{ textDecoration: 'underline' }}>{d.name}</a> <small>{d.type}</small></div>)}</div></div>}
             {r.attachmentId != null && <p><a className="btn" href={`/api/attachments/${r.attachmentId}/file`} target="_blank" rel="noreferrer">Open the file</a></p>}

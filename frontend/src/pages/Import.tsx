@@ -13,9 +13,10 @@ const CATS: Category[] = ['Asset', 'License', 'Spare']
 const TAB: Record<Category, string> = { Asset: 'Assets', License: 'Software licenses', Spare: 'Spares' }
 const SHEET: Record<Category, string> = { Asset: 'Assets', License: 'Software Licenses', Spare: 'Spares' }
 const STATUS = ['Available', 'Assigned', 'In Use']
+const LICENSE_STATUS = ['Active', 'Inactive']
 const PAGE = 50
 const MK: Record<string, MasterKind> = { project: 'projects', vendor: 'vendors', site: 'sites', subsys: 'subsystems', lta: 'lta_refs', dept: 'departments' }
-const MK_NAME: Record<MasterKind, string> = { projects: 'project', vendors: 'vendor', subsystems: 'sub system', sites: 'site', lta_refs: 'LTA reference number', departments: 'department' }
+const MK_NAME: Record<MasterKind, string> = { projects: 'project', vendors: 'vendor', subsystems: 'sub system', sites: 'site', lta_refs: 'Client Reference Number', departments: 'department' }
 const low = (x: string) => x.trim().toLowerCase()
 const bad = (r: ImportRow) => Object.keys(r.e).length > 0
 const name = (c: ImportCol) => c.h.replace(/\s*\*$/, '')
@@ -50,7 +51,7 @@ export default function Import() {
 
   const options = useMemo(() => ({
     project: [...(user?.role === 'oic' ? user.projects : m.projects.filter((x) => x.active).map((x) => x.name)), ...(acc.projects ?? [])], vendor: [...m.vendors.filter((x) => x.active).map((x) => x.name), ...(acc.vendors ?? [])],
-    site: [...m.sites.filter((x) => x.active).map((x) => x.name), ...(acc.sites ?? [])], subsys: [...m.subsystems.filter((x) => x.active).map((x) => x.name), ...(acc.subsystems ?? [])], lta: [...m.lta_refs.filter((x) => x.active).map((x) => x.name), ...(acc.lta_refs ?? [])], dept: [...m.departments.filter((x) => x.active).map((x) => x.name), ...(acc.departments ?? [])], status: STATUS,
+    site: [...m.sites.filter((x) => x.active).map((x) => x.name), ...(acc.sites ?? [])], subsys: [...m.subsystems.filter((x) => x.active).map((x) => x.name), ...(acc.subsystems ?? [])], lta: [...m.lta_refs.filter((x) => x.active).map((x) => x.name), ...(acc.lta_refs ?? [])], dept: [...m.departments.filter((x) => x.active).map((x) => x.name), ...(acc.departments ?? [])], status: STATUS, license_status: LICENSE_STATUS,
   } as Record<string, string[]>), [m, acc, user])
 
   // Values the server could not find in Master data, grouped so one decision covers every row that uses them.
@@ -227,7 +228,7 @@ export default function Import() {
 
       <div className="card">
         <h2>1. Get the template</h2>
-        <p className="mu">One workbook with a sheet each for assets, licenses and spares. Sub system, site, LTA reference number, vendor and status are drop-downs filled from your Master data. The header row is locked.</p>
+        <p className="mu">One workbook with a sheet each for assets, licenses and spares. Sub system, site, Client Reference Number, vendor and status are drop-downs filled from your Master data. The header row is locked.</p>
         <p><a className="btn" href={IMPORT_TEMPLATE_URL}>Download Excel template</a></p>
         <h2 style={{ marginTop: 18 }}>2. Choose the project and upload your file</h2>
         <div style={{ maxWidth: 360, marginBottom: 12 }}>

@@ -1,13 +1,13 @@
 import { daysLeft, expiryOf } from '../lib/rules'
 import type { Item } from '../types'
 
-const C: Record<string, string> = { Available: 'gr', Assigned: 'bl', 'In Use': 'bl', 'Under Repair': 'am', Expired: 'rd' }
+const C: Record<string, string> = { Available: 'gr', Assigned: 'bl', 'In Use': 'bl', 'Under Repair': 'am', Expired: 'rd', Active: 'gr', Inactive: 'rd' }
 
 export const StatusBadge = ({ s }: { s: string }) => <span className={'bd ' + (C[s] || '')}>{s}</span>
 
 export function DueCell({ i }: { i: Item }) {
   const d = expiryOf(i), l = daysLeft(d)
-  if (i.c === 'Spare') return i.qty < i.min ? <span className="bd am">Low stock</span> : '—'
+  if (i.c === 'Spare') return i.qty <= i.min ? <span className="bd am">Low stock</span> : '—'
   if (l == null) return '—'
   return (
     <>

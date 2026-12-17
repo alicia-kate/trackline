@@ -1,5 +1,5 @@
 export type Category = 'Asset' | 'License' | 'Spare'
-export type Status = 'Available' | 'Assigned' | 'In Use' | 'Under Repair' | 'Expired' | 'Disposed'
+export type Status = 'Available' | 'Assigned' | 'In Use' | 'Under Repair' | 'Expired' | 'Disposed' | 'Active' | 'Inactive'
 export type ActionKey = 'assign' | 'use' | 'transfer' | 'return' | 'repair' | 'fixed' | 'renew' | 'in' | 'out' | 'dispose' | 'off' | 'on'
 export type FieldKey = 'who' | 'user' | 'dept' | 'loc' | 'due' | 'cost' | 'cur' | 'q' | 'why' | 'rem' | 'remr'
 
@@ -70,7 +70,7 @@ export interface ChangeRequest {
   docs?: { id: number; name: string; type: string }[]
 }
 
-export type ImportKind = 'text' | 'na' | 'int' | 'money' | 'date' | 'status' | 'project' | 'vendor' | 'site' | 'subsys' | 'lta' | 'dept'
+export type ImportKind = 'text' | 'na' | 'int' | 'money' | 'date' | 'status' | 'license_status' | 'project' | 'vendor' | 'site' | 'subsys' | 'lta' | 'dept'
 export interface ImportCol { k: string; h: string; kind: ImportKind; req: boolean; help: string }
 export interface ImportRow { key: string; c: Category; n: number; f: Record<string, string>; e: Record<string, string>; u?: string[] }
 export type NewMasters = Partial<Record<MasterKind, string[]>>

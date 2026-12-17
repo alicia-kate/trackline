@@ -6,7 +6,7 @@ import type { ActionKey, FieldKey, Item } from '../types'
 
 const F: Record<FieldKey, [string, string, number, string?]> = {
   who: ['Person', 'text', 1, 'pp'], user: ['Issued to (optional)', 'text', 0, 'pp'], dept: ['Department', 'text', 0, 'dd'],
-  loc: ['Location (room / rack number)', 'text', 0], due: ['New expiry date', 'date', 1], cost: ['Renewal cost', 'number', 0], cur: ['Currency', 'currency', 0],
+  loc: ['Location (e.g. rack number)', 'text', 0], due: ['New expiry date', 'date', 1], cost: ['Renewal cost', 'number', 0], cur: ['Currency', 'currency', 0],
   q: ['Quantity', 'number', 1], why: ['Reason', 'text', 1], rem: ['Remarks', 'textarea', 0], remr: ['Remarks', 'textarea', 1],
 }
 

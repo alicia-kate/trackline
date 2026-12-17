@@ -45,12 +45,17 @@ def test_na_serial_may_repeat_but_real_serial_may_not(manager):
     assert add(manager, sn="REAL-123").status_code == 409
 
 
-def test_new_assets_require_sub_system_and_mg_no(manager):
+def test_new_assets_require_sub_system_and_contract_reference(manager):
     assert add(manager, sub="").status_code == 422
     assert add(manager, mg="").status_code == 422
 
 
-# ---- Sub system / Site / LTA must come from the managed lists ----
+def test_license_quantity_must_be_at_least_one(manager):
+    r = create_license(manager, qty="0")
+    assert r.status_code == 422 and "quantity of at least 1" in r.text
+
+
+# ---- Sub system / Site / Client Reference Number use managed lists ----
 
 def test_unknown_sub_system_is_refused(manager):
     r = add(manager, sub="Not a real list value")
@@ -73,9 +78,9 @@ def test_currency_defaults_to_sgd_and_must_be_known(manager):
     assert add(manager, cost="10", cur="XXX").status_code == 422
 
 
-# ---- license keys: only admin and inventory manager ----
+# ---- Grant Numbers: only admin and inventory manager ----
 
-def test_license_key_is_hidden_from_oic_and_viewer(manager, admin, oic, viewer):
+def test_grant_number_is_hidden_from_oic_and_viewer(manager, admin, oic, viewer):
     lid = create_license(manager).json()["id"]
     assert manager.get(f"/api/items/{lid}").json()["lkey"] == "KEY-AAAA-BBBB"
     assert admin.get(f"/api/items/{lid}").json()["lkey"] == "KEY-AAAA-BBBB"
@@ -84,7 +89,7 @@ def test_license_key_is_hidden_from_oic_and_viewer(manager, admin, oic, viewer):
         assert "KEY-AAAA-BBBB" not in who.get("/api/items").text
 
 
-def test_oic_edit_cannot_erase_or_set_a_license_key(manager, oic):
+def test_oic_edit_cannot_erase_or_set_a_grant_number(manager, oic):
     lid = create_license(manager).json()["id"]
     r = oic.patch(f"/api/items/{lid}", json={"fields": {"lkey": "", "remarks": "checked"}})
     assert r.status_code == 200  # queued for approval: the key part is dropped
@@ -163,27 +168,30 @@ def test_template_has_the_new_columns_locked_header_and_unlocked_data():
     assert wb.sheetnames == ["Instructions", "Assets", "Software Licenses", "Spares", "Lists"]
     assets = [c.value for c in wb["Assets"][1]]
     assert assets == ["Item name *", "Brand/Make *", "Model *", "Part number *", "Serial number *", "Description", "Sub system *", "Warranty / support start date",
-                      "Warranty / support end date", "Warranty / support terms", "Status", "Site", "Location *", "MSI OIC *", "LTA Reference number", "MG No *",
-                      "Vendor / supplier", "Warranty / support vendor", "Remarks"]
+                      "Warranty / support end date", "Warranty / support terms", "Status", "Site", "Location (e.g. rack number) *", "MSI OIC *",
+                      "Client Reference Number", "MSI Contract Reference *", "Asset Owner/Custodian", "Vendor / supplier", "Warranty / support vendor", "Remarks"]
     for ws in wb.worksheets:
         assert ws.protection.sheet is True
     ws = wb["Assets"]
     assert ws["A1"].protection.locked is True and ws["A2"].protection.locked is False and ws["S1001"].protection.locked is False
-    lists = {c.value: [r[0].value for r in wb["Lists"].iter_rows(min_row=2, min_col=i + 1, max_col=i + 1) if r[0].value] for i, c in enumerate(wb["Lists"][1][:5])}
-    assert lists["Sub systems"] == ["Network", "Servers"] and lists["Sites"] == ["HQ", "West"] and lists["LTA reference numbers"] == ["LTA-1"]
+    lists = {c.value: [r[0].value for r in wb["Lists"].iter_rows(min_row=2, min_col=i + 1, max_col=i + 1) if r[0].value] for i, c in enumerate(wb["Lists"][1][:6])}
+    assert lists["Sub systems"] == ["Network", "Servers"] and lists["Sites"] == ["HQ", "West"] and lists["Client Reference Numbers"] == ["LTA-1"]
+    assert lists["Asset Status"] == ["Available", "Assigned", "In Use"] and lists["License Status"] == ["Active", "Inactive"]
     assert "Cost" not in " ".join(str(c.value) for c in ws[1]) and "Project" not in " ".join(str(c.value) for c in ws[1])
     text = "\n".join(str(r[0].value or "") for r in wb["Instructions"].iter_rows())
-    assert "Good to know" not in text and "press Check" not in text and "open Import" not in text and "Colour key" in text and "cannot be left blank" in text
-    assert "License key is only visible to admins and inventory managers" in text
+    assert "Good to know" not in text and "press Check" not in text and "open Import" not in text and "Colour key" in text
+    assert "Grant Number is only visible to admins and inventory managers" in text
+    assert [line.split(".", 1)[0] + "." for line in text.splitlines() if line.split(".", 1)[0].isdigit()] == [f"{i}." for i in range(1, 9)]
 
 
 def test_licenses_and_spares_follow_the_same_pattern():
     with SessionLocal() as db:
         wb = load_workbook(io.BytesIO(importer.template_bytes(db)))
     lic = [c.value for c in wb["Software Licenses"][1]]
-    assert "License key" in lic and "Seats *" in lic and "Sub system *" in lic and "Location *" in lic and "Next renewal / expiry date *" in lic
+    assert "Grant Number" in lic and "Quantity *" in lic and "Sub system *" in lic and "Site/Location" in lic and "Expiry date *" in lic
+    assert wb["Software Licenses"]["I1"].comment is None
     spare = [c.value for c in wb["Spares"][1]]
-    assert "Part number *" in spare and "Opening balance *" in spare and "Reorder level *" in spare and "Sub system *" in spare and "Serial number *" not in spare
+    assert "Part number *" in spare and "Opening balance *" in spare and "Threshold *" in spare and "Sub system *" in spare and "Serial number *" not in spare
 
 
 def build_file(rows_by_sheet):
@@ -202,9 +210,9 @@ def build_file(rows_by_sheet):
 
 def test_import_applies_project_na_rule_and_lists(manager):
     data = build_file({"Assets": [
-        {"Item name": "Router A", "Brand/Make": "Cisco", "Model": "R1", "Part number": "NA", "Serial number": "IMP-1", "Sub system": "Network", "Location": "Rack 9", "MSI OIC": "Sam", "MG No": "IMPMG-1", "Site": "HQ"},
-        {"Item name": "Router B", "Brand/Make": "Cisco", "Model": "R1", "Part number": "", "Serial number": "", "Sub system": "Network", "Location": "Rack 9", "MSI OIC": "Sam", "MG No": "IMPMG-2"},
-        {"Item name": "Router C", "Brand/Make": "Cisco", "Model": "R1", "Part number": "n/a", "Serial number": "NA", "Sub system": "Nope", "Location": "Rack 9", "MSI OIC": "Sam", "MG No": "IMPMG-3"},
+        {"Item name": "Router A", "Brand/Make": "Cisco", "Model": "R1", "Part number": "NA", "Serial number": "IMP-1", "Sub system": "Network", "Location (e.g. rack number)": "Rack 9", "MSI OIC": "Sam", "MSI Contract Reference": "IMPMG-1", "Asset Owner/Custodian": "Alex", "Site": "HQ"},
+        {"Item name": "Router B", "Brand/Make": "Cisco", "Model": "R1", "Part number": "", "Serial number": "", "Sub system": "Network", "Location (e.g. rack number)": "Rack 9", "MSI OIC": "Sam", "MSI Contract Reference": "IMPMG-2"},
+        {"Item name": "Router C", "Brand/Make": "Cisco", "Model": "R1", "Part number": "n/a", "Serial number": "NA", "Sub system": "Nope", "Location (e.g. rack number)": "Rack 9", "MSI OIC": "Sam", "MSI Contract Reference": "IMPMG-3"},
     ]})
     r = manager.post("/api/import/check", files={"file": ("t.xlsx", io.BytesIO(data), "application/octet-stream")}, data={"project": "P1"})
     assert r.status_code == 200, r.text
@@ -216,11 +224,12 @@ def test_import_applies_project_na_rule_and_lists(manager):
     c = manager.post("/api/import/commit", json={"rows": [{"key": x["key"], "c": x["c"], "n": x["n"], "f": x["f"]} for x in good], "project": "P1"})
     assert c.status_code == 200, c.text
     iid = c.json()["ids"]["assets"][0]
-    assert manager.get(f"/api/items/{iid}").json()["projects"] == ["P1"]
+    item = manager.get(f"/api/items/{iid}").json()
+    assert item["projects"] == ["P1"] and item["user"] == "Alex"
 
 
 def test_import_without_a_project_is_allowed_for_managers_but_not_oic(manager, oic):
-    data = build_file({"Spares": [{"Item name": "Cable", "Brand/Make": "Belkin", "Part number": "NA", "Opening balance": 5, "Reorder level": 2, "Sub system": "Network", "Location": "Bin", "MSI OIC": "Sam"}]})
+    data = build_file({"Spares": [{"Item name": "Cable", "Brand/Make": "Belkin", "Part number": "NA", "Opening balance": 5, "Threshold": 2, "Sub system": "Network", "Location (e.g. rack number)": "Bin", "MSI OIC": "Sam"}]})
     files = {"file": ("t.xlsx", io.BytesIO(data), "application/octet-stream")}
     assert manager.post("/api/import/check", files=files).json()["rows"][0]["e"] == {}
     files = {"file": ("t.xlsx", io.BytesIO(data), "application/octet-stream")}
@@ -232,10 +241,35 @@ def test_import_without_a_project_is_allowed_for_managers_but_not_oic(manager, o
     assert "project" in oic.post("/api/import/check", files=files, data={"project": "P2"}).json()["rows"][0]["e"]
 
 
-def test_oic_import_drops_license_keys(oic):
-    data = build_file({"Software Licenses": [{"Item name": "Tool", "Publisher": "Acme", "License key": "TOPSECRET", "Seats": 3, "Sub system": "Network", "Next renewal / expiry date": "2030-05-05", "Location": "X", "MSI OIC": "Sam"}]})
+def test_oic_import_drops_grant_numbers(oic):
+    data = build_file({"Software Licenses": [{"Item name": "Tool", "OEM": "Acme", "Grant Number": "TOPSECRET", "Quantity": 3, "Sub system": "Network", "Expiry date": "2030-05-05", "Site/Location": "HQ / Building 2", "Status": "Inactive", "MSI OIC": "Sam"}]})
     r = oic.post("/api/import/check", files={"file": ("t.xlsx", io.BytesIO(data), "application/octet-stream")}, data={"project": "P1"})
-    assert r.json()["rows"][0]["f"]["lkey"] == "" and "TOPSECRET" not in r.text
+    assert r.json()["rows"][0]["f"]["lkey"] == "" and r.json()["rows"][0]["f"]["status"] == "Inactive"
+    assert r.json()["rows"][0]["f"]["loc"] == "HQ / Building 2" and not r.json()["rows"][0]["e"]
+    assert "TOPSECRET" not in r.text
+
+
+def test_license_import_uses_active_status_and_optional_combined_location(manager):
+    data = build_file({"Software Licenses": [{
+        "Item name": "Optional-location software", "OEM": "Acme", "Quantity": 3, "Sub system": "Network",
+        "Expiry date": "2030-05-05", "MSI OIC": "Sam", "Status": "Inactive",
+    }]})
+    checked = manager.post("/api/import/check", files={"file": ("t.xlsx", io.BytesIO(data), "application/octet-stream")})
+    assert checked.status_code == 200 and checked.json()["rows"][0]["e"] == {}
+    row = checked.json()["rows"][0]
+    saved = manager.post("/api/import/commit", json={"rows": [{"key": row["key"], "c": row["c"], "n": row["n"], "f": row["f"]}]})
+    assert saved.status_code == 200, saved.text
+    item = manager.get(f"/api/items/{saved.json()['ids']['licenses'][0]}").json()
+    assert item["status"] == "Inactive" and item["site"] == "" and item["loc"] == ""
+
+
+def test_expired_license_uses_inactive_status(manager):
+    created = manager.post("/api/items", json={"category": "License", "fields": {
+        "desc": "Expired software", "make": "Acme", "qty": 2, "sub": "Network", "oic": "Sam", "due": "2020-01-01",
+    }})
+    assert created.status_code == 201, created.text
+    items = manager.get("/api/items").json()
+    assert next(i for i in items if i["id"] == created.json()["id"])["status"] == "Inactive"
 
 
 def test_old_template_without_new_columns_is_refused(manager):

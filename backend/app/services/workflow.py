@@ -16,7 +16,7 @@ KNOWN = set(TEXT_FIELDS + NUM_FIELDS + DATE_FIELDS) | {"status"}
 
 
 def _strip_secrets(user: User, fields: dict) -> dict:
-    """An OIC/User or Viewer can never read a license key, so what they send for it is ignored (an edit form that hides the key must not erase it)."""
+    """OIC/Users and Viewers cannot read or change Grant Numbers; hidden values are dropped without erasing stored data."""
     return fields if items.sees_secrets(user) else {k: v for k, v in fields.items() if k not in STAFF_ONLY}
 
 

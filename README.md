@@ -28,8 +28,6 @@ See backend/README.md for the step-by-step PostgreSQL, migration, first-admin an
 
 - frontend/src/api/ holds the calls to the server. Nothing is kept in browser storage any more.
 - frontend/src/lib/rules.ts only describes actions for the screen (which buttons to show, alert wording). The real rules are in backend/app/services/rules.py and items.py.
-- Sample data: `python -m app.seed_demo --items` (see backend/README.md).
-
 ## Layout
 
     frontend/src/

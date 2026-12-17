@@ -27,7 +27,7 @@ from app.core.errors import ServiceError
 from app.models import Item, MasterRow, User
 from app.repositories import audit
 from app.services import items, masters
-from app.services.rules import CATEGORIES, CREATE_STATUSES, LIMITS, REQUIRED_IMPORT, is_na
+from app.services.rules import CATEGORIES, CREATE_STATUSES, LICENSE_STATUSES, LIMITS, REQUIRED_IMPORT, is_na
 
 MAX_ROWS = 1000
 MAX_BYTES = 5 * 1024 * 1024
@@ -35,16 +35,17 @@ SHEETS = {"Asset": "Assets", "License": "Software Licenses", "Spare": "Spares"}
 PLURAL = {"Asset": "assets", "License": "licenses", "Spare": "spares"}
 # column kind -> Master data list it is checked against
 MASTER_KIND = {"project": "projects", "vendor": "vendors", "dept": "departments", "site": "sites", "subsys": "subsystems", "lta": "lta_refs"}
-MASTER_NAME = {"project": "Projects", "vendor": "Vendors", "dept": "Departments", "site": "Sites", "subsys": "Sub systems", "lta": "LTA reference numbers"}
-# Lists sheet: column kind -> (heading, Master data kind or None for the fixed status list)
-LIST_SHEET = [("vendor", "Vendors"), ("site", "Sites"), ("subsys", "Sub systems"), ("lta", "LTA reference numbers"), ("status", "Status")]
+MASTER_NAME = {"project": "Projects", "vendor": "Vendors", "dept": "Departments", "site": "Sites", "subsys": "Sub systems", "lta": "Client Reference Numbers"}
+# Lists sheet: column kind -> (heading, Master data kind or None for fixed status lists)
+LIST_SHEET = [("vendor", "Vendors"), ("site", "Sites"), ("subsys", "Sub systems"), ("lta", "Client Reference Numbers"),
+              ("status", "Asset Status"), ("license_status", "License Status")]
 
 
 @dataclass(frozen=True)
 class Col:
     key: str
     header: str
-    kind: str  # text | na | int | money | date | status | project | vendor | site | subsys | lta | dept
+    kind: str
     help: str
     width: int = 18
     tpl: bool = True  # false: not a column of the Excel template (it is filled in some other way)
@@ -57,11 +58,13 @@ def _c(key, header, kind, help, width=18, tpl=True):
 _PROJECT = _c("project", "Purchase project", "project", "Chosen on the Import page for the whole file.", tpl=False)
 _REMARKS = _c("remarks", "Remarks", "text", "Anything else worth knowing.", 30)
 _OIC = _c("oic", "MSI OIC", "text", "Name of the person responsible for the item.")
-_LOC = _c("loc", "Location", "text", "The room, rack or shelf inside the site, e.g. Server room B, Rack 4.", 26)
+_LOC = _c("loc", "Location (e.g. rack number)", "text", "The room, rack or shelf inside the site, e.g. Server room B, Rack 4.", 30)
 _SITE = _c("site", "Site", "site", "Pick from the list. Sites can be added in Master data.")
-_LTA = _c("lta", "LTA Reference number", "lta", "Pick from the list. LTA reference numbers can be added in Master data.", 22)
+_SITE_LOC = _c("loc", "Site/Location", "text", "Site and/or location, e.g. HQ / Server room B. Optional.", 30)
+_LTA = _c("lta", "Client Reference Number", "lta", "Pick from the list. Client Reference Numbers can be added in Master data.", 26)
 _SUB = _c("sub", "Sub system", "subsys", "Pick from the list. Sub systems can be added in Master data.")
 _VENDOR = _c("vendor", "Vendor / supplier", "vendor", "Who supplied it. Pick from the list (Master data).")
+_OWNER = _c("user", "Asset Owner/Custodian", "text", "The person currently responsible for the asset.")
 _NA = "Required. If the item has none, write NA."
 COLS: dict[str, list[Col]] = {
     "Asset": [
@@ -72,24 +75,24 @@ COLS: dict[str, list[Col]] = {
         _c("wdue", "Warranty / support end date", "date", "The date the warranty or support ends. It drives the warranty alert. Format 2026-11-10."),
         _c("winfo", "Warranty / support terms", "text", "The terms in words, e.g. 3-year onsite next business day, contract WS-1234 (up to 300 characters).", 30),
         _c("status", "Status", "status", "Available, Assigned or In Use. Blank means Available."), _SITE, _LOC, _OIC, _LTA,
-        _c("mg", "MG No", "text", "Your internal MG number. Must be unique across all items."), _VENDOR,
+        _c("mg", "MSI Contract Reference", "text", "Your internal contract reference. Must be unique across all items."), _OWNER, _VENDOR,
         _c("svendor", "Warranty / support vendor", "vendor", "Only if a different company gives the warranty or support. Pick from the list (Master data).", 24),
         _REMARKS, _PROJECT,
     ],
     "License": [
-        _c("desc", "Item name", "text", "Name of the software or subscription, e.g. Microsoft 365 Business.", 28), _c("make", "Publisher", "text", "Who makes it, e.g. Microsoft."),
+        _c("desc", "Item name", "text", "Name of the software or subscription, e.g. Microsoft 365 Business.", 28), _c("make", "OEM", "text", "Original Equipment Manufacturer e.g. Microsoft"),
         _c("model", "Version / edition", "text", "e.g. Business Premium, 2024."),
-        _c("lkey", "License key", "text", "The key or subscription ID, if you hold one. Only admins and inventory managers can see it.", 26),
-        _c("qty", "Seats", "int", "Number of seats or licenses (1 or more)."), _c("use", "Description", "text", "What it is used for, e.g. Email and documents for the project office.", 34), _SUB,
-        _c("due", "Next renewal / expiry date", "date", "Format 2026-11-10."), _c("winfo", "Support terms", "text", "Support terms or contract number (up to 300 characters).", 30),
-        _c("status", "Status", "status", "Available, Assigned or In Use. Blank means Available."), _SITE, _LOC, _OIC, _LTA, _VENDOR,
+        _c("lkey", "Grant Number", "text", "The grant number, if available. Only admins and inventory managers can see it.", 26),
+        _c("qty", "Quantity", "int", "Number of licenses (1 or more)."), _c("use", "Description", "text", "What it is used for, e.g. Email and documents for the project office.", 34), _SUB,
+        _c("due", "Expiry date", "date", "Format 2026-11-10."), _c("winfo", "Support terms", "text", ""),
+        _c("status", "Status", "license_status", "Active or Inactive."), _SITE_LOC, _OIC, _LTA, _VENDOR,
         _c("svendor", "Support vendor", "vendor", "Only if a different company gives the support. Pick from the list (Master data)."), _REMARKS, _PROJECT,
     ],
     "Spare": [
         _c("desc", "Item name", "text", "Name of the spare or consumable, e.g. HDMI cable 2 m.", 28), _c("make", "Brand/Make", "text", "Brand, e.g. Belkin."),
         _c("model", "Model", "text", "Model name or number, if it has one."), _c("part", "Part number", "na", _NA),
         _c("qty", "Opening balance", "int", "How many you hold now (0 or more)."),
-        _c("min", "Reorder level", "int", "A low-stock alert shows when the balance falls to this number or lower."),
+        _c("min", "Threshold", "int", "A low-stock alert shows when the balance reaches this number or lower."),
         _c("use", "Description", "text", "What it is used for, e.g. Spare for meeting-room displays.", 34), _SUB, _SITE, _LOC, _OIC, _LTA, _VENDOR, _REMARKS, _PROJECT,
     ],
 }
@@ -121,42 +124,24 @@ def _masters(db: Session) -> dict[str, list[str]]:
     return out
 
 
-# The Instructions sheet. **double stars** mark text that is shown in bold (the "do nots"). "req" / "opt" rows are the colour key.
 INSTRUCTIONS = [
     ("Trackline bulk import template", "t"),
     ("", ""),
     ("1. Use the sheet that matches what is being added: Assets, Software Licenses or Spares. One, two or all three sheets can be filled in.", ""),
     ("2. Enter one item per row, starting on row 2. The colour of a header shows whether the column is needed (see the colour key below).", ""),
-    ("3. Part number and Serial number **cannot be left blank**. If the item does not have one, write NA.", ""),
-    ("4. Sub system, Site, LTA Reference number, Vendor / supplier, Warranty / support vendor and Status have a drop-down filled from Master data (see the 'Lists' sheet). "
+    ("3. You may hover over the column name for a definition of the input needed.", ""),
+    ("4. Sub system, Site, Client Reference Number, Vendor / supplier, Warranty / support vendor and Status have a drop-down filled from Master data (see the 'Lists' sheet). "
      "A new value can simply be typed: after the upload, Trackline offers to add it to Master data or to switch those rows to an existing value.", ""),
     ("5. Dates can be typed in any usual way, such as 10 Nov 2026, 10/11/2026 or 2026-11-10. Excel converts them and shows them as yyyy-mm-dd. "
      "A date with slashes follows the regional settings of the computer. A cell that does not accept a date was not recognised: retype it as 2026-11-10.", ""),
-    ("6. **Do not** rename the sheets, move or add columns, change the header row or edit the 'Lists' sheet. The header row is locked to prevent accidents.", ""),
-    ("7. **Do not** type Item IDs. AST-, LIC- and SPR- numbers are created automatically.", ""),
-    ("8. Serial numbers must be unique (NA is the only value that may repeat). An MG number can only be used once across all items.", ""),
-    ("9. Item name is what the item is called. Description is optional and says what it is used for.", ""),
-    ("10. Site is the building, picked from the list. Location is the room, rack or shelf inside it, for example Server room B, Rack 4.", ""),
-    ("11. Vendor / supplier is who sold the item. Warranty / support vendor is only needed when a different company provides the warranty or support.", ""),
-    ("12. Warranty / support end date is the date itself and drives the warranty alert. Warranty / support terms is the wording, such as a contract number.", ""),
-    ("13. Assets always count as 1. Licenses use Seats. Spares use Opening balance and Reorder level.", ""),
-    ("14. Status can be Available, Assigned or In Use. A blank status means Available.", ""),
-    ("15. The License key is only visible to admins and inventory managers. **Do not** enter it if you are an OIC/User: it is ignored.", ""),
-    ("16. The project is not in this file. It is chosen on the Import page and applies to every row.", ""),
-    ("17. Up to 1,000 rows per file. Only new items are imported; existing items are not changed. Documents such as invoices cannot be imported: attach them to each item afterwards.", ""),
+    ("6. Do not rename the sheets, move or add columns, change the header row or edit the 'Lists' sheet. The header row is locked to prevent accidents.", ""),
+    ("7. The Grant Number is only visible to admins and inventory managers. Do not enter it if you are an OIC/User: it is ignored.", ""),
+    ("8. Up to 1,000 rows per file. Only new items are imported; existing items are not changed. Documents such as invoices cannot be imported: attach them to each item afterwards.", ""),
     ("", ""),
     ("Colour key for the column headers", "t"),
     ("Orange header with a red *  =  required. It must be filled in.", "req"),
     ("Blue header  =  optional. Leave it blank if the information is not available.", "opt"),
 ]
-
-
-def _rich(text: str, bold_all: bool = False):
-    """Turns **bold** markers into an Excel rich-text cell value."""
-    if "**" not in text:
-        return text
-    parts = text.split("**")
-    return CellRichText(*[TextBlock(InlineFont(b=True), t) if i % 2 else t for i, t in enumerate(parts) if t])
 
 
 def _header_value(text: str):
@@ -172,7 +157,7 @@ def template_bytes(db: Session) -> bytes:
     ins = wb.active
     ins.title = "Instructions"
     for i, (text, style) in enumerate(INSTRUCTIONS, start=1):
-        c = ins.cell(row=i, column=1, value=_rich(text))
+        c = ins.cell(row=i, column=1, value=text)
         c.alignment = Alignment(wrap_text=True, vertical="top")
         if style == "t":
             c.font = Font(bold=True, size=13)
@@ -184,7 +169,7 @@ def template_bytes(db: Session) -> bytes:
     list_col: dict[str, int] = {}
     list_len: dict[str, int] = {}
     for ci, (kind, heading) in enumerate(LIST_SHEET, start=1):
-        vals = list(CREATE_STATUSES) if kind == "status" else m[MASTER_KIND[kind]]
+        vals = {"status": CREATE_STATUSES, "license_status": LICENSE_STATUSES}[kind] if kind in ("status", "license_status") else m[MASTER_KIND[kind]]
         list_col[kind], list_len[kind] = ci, len(vals)
         lst.cell(row=1, column=ci, value=heading).font = Font(bold=True)
         for ri, v in enumerate(vals, start=2):
@@ -202,13 +187,19 @@ def template_bytes(db: Session) -> bytes:
             cell.font = Font(bold=True)
             cell.fill = req_fill if is_required(cat, c.key) else opt_fill
             cell.alignment = Alignment(wrap_text=True, vertical="center")
-            cell.comment = Comment(c.help, "Trackline", width=260, height=70)
+            if c.help:
+                cell.comment = Comment(c.help, "Trackline", width=260, height=70)
             ws.column_dimensions[get_column_letter(ci)].width = max(c.width, len(header_text(cat, c)) + 2)
             L = get_column_letter(ci)
             if c.kind in list_col:
                 n = max(list_len[c.kind], 1)
                 dv = DataValidation(type="list", formula1=f"=Lists!${get_column_letter(list_col[c.kind])}$2:${get_column_letter(list_col[c.kind])}${n + 1}", allow_blank=True)
-                dv.error, dv.errorTitle, dv.showErrorMessage = "This is not in the list yet. You can keep it: Trackline will offer to add it to the list when you upload.", "Not in the list", True
+                if c.kind in MASTER_KIND:
+                    dv.error = "This is not in the list yet. Trackline will offer to add it to Master data when you upload."
+                    dv.errorTitle = "Not in Master data"
+                else:
+                    dv.error, dv.errorTitle = "Choose a status from the list.", "Invalid status"
+                dv.showErrorMessage = True
                 dv.errorStyle = "warning"
                 ws.add_data_validation(dv)
                 dv.add(f"{L}2:{L}{last}")
@@ -405,9 +396,10 @@ def _check_value(cat: str, c: Col, raw: str, ctx: Context) -> tuple[str, str | N
         if not hit[1]:
             return v, f"'{hit[0]}' is deactivated in Master data", False
         return hit[0], None, False  # use the exact spelling from Master data
-    if k == "status":
-        hit = next((s for s in CREATE_STATUSES if s.lower() == v.lower()), None)
-        return (hit, None, False) if hit else (v, "Use Available, Assigned or In Use", False)
+    if k in ("status", "license_status"):
+        statuses = LICENSE_STATUSES if cat == "License" else CREATE_STATUSES
+        hit = next((s for s in statuses if s.lower() == v.lower()), None)
+        return (hit, None, False) if hit else (v, f"Use {', '.join(statuses)}", False)
     if k == "date":
         try:
             d = date.fromisoformat(v)
@@ -424,7 +416,7 @@ def _check_value(cat: str, c: Col, raw: str, ctx: Context) -> tuple[str, str | N
         if n != n.to_integral_value() or n < 0 or n > 1_000_000:
             return v, "Must be a whole number from 0 to 1,000,000", False
         if c.key == "qty" and cat == "License" and n < 1:
-            return v, "A license needs at least 1 seat", False
+            return v, "A license needs a quantity of at least 1", False
         return str(int(n)), None, False
     if k == "money":
         try:
@@ -464,7 +456,7 @@ def validate_rows(rows: list[dict], ctx: Context, project: str = "") -> list[dic
             if f["mg"] in ctx.mg_taken:
                 e["mg"] = f"Already used by {ctx.mg_taken[f['mg']]}"
             elif f["mg"] in seen_mg:
-                e["mg"] = f"Same MG No as {seen_mg[f['mg']]}"
+                e["mg"] = f"Same MSI Contract Reference as {seen_mg[f['mg']]}"
             else:
                 seen_mg[f["mg"]] = where
         if cat == "Asset" and f.get("sn") and not is_na(f["sn"]) and "sn" not in e:  # NA means "no serial number": it may repeat
@@ -479,7 +471,7 @@ def validate_rows(rows: list[dict], ctx: Context, project: str = "") -> list[dic
 
 
 def restrict_projects(results: list[dict], allowed: set[str]) -> list[dict]:
-    """For an OIC/User: a row must use a project they are assigned to (so they can see it afterwards), and they cannot enter license keys."""
+    """For an OIC/User: rows must use an assigned project, and Grant Numbers are ignored."""
     for r in results:
         v = (r["f"].get("project") or "").strip()
         if not v:

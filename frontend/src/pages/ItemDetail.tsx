@@ -27,7 +27,7 @@ export default function ItemDetail() {
       <div className="hd"><div><h1>{i.desc}</h1><p className="mu">Inventory / {i.c} / {i.id}</p>{i.use && <p>{i.use}</p>}</div>{w && <Link className="btn" to={`/inventory/${i.id}/edit`}>Edit item</Link>}</div>
       {pend > 0 && <div className="note">{pend} change{pend > 1 ? 's' : ''} on this item {pend > 1 ? 'are' : 'is'} waiting for approval.</div>}
       <div className="card">
-        <b style={{ display: 'inline' }}>{i.id}</b> <StatusBadge s={i.status} />{!i.active && <> <span className="bd">Inactive</span></>}
+        <b style={{ display: 'inline' }}>{i.id}</b> <StatusBadge s={i.status} />{!i.active && <> <span className="bd">Record disabled</span></>}
         <br /><small>{[i.make, i.model].filter(Boolean).join(' · ')}</small>
       </div>
       <div className="acts">
@@ -37,20 +37,22 @@ export default function ItemDetail() {
         <div>
           <div className="card"><h2>Item information</h2>
             <div className="kv">
-              <KV l="Category" v={i.c} /><KV l={i.c === 'Spare' ? 'On hand' : lic ? 'Seats' : 'Quantity'} v={i.qty} />
-              {i.c === 'Spare' && <KV l="Reorder level" v={i.min} />}
-              <KV l="Brand / Make" v={i.make} />{!lic && <KV l="Model" v={i.model} />}
+              <KV l="Category" v={i.c} /><KV l={i.c === 'Spare' ? 'On hand' : 'Quantity'} v={i.qty} />
+              {i.c === 'Spare' && <KV l="Threshold" v={i.min} />}
+              <KV l={lic ? 'OEM' : 'Brand / Make'} v={i.make} /><KV l={lic ? 'Version / edition' : 'Model'} v={i.model} />
               {i.c !== 'License' && <KV l="Part number" v={i.part} />}{i.c === 'Asset' && <KV l="Serial number" v={i.sn} />}
               {lic && canSeeKeys(user) && (i.lkey
-                ? <div><span>License key</span>{show ? i.lkey : '•••••' + i.lkey.slice(-4)} <button className="btn" style={{ padding: '2px 8px' }} onClick={() => setShow(!show)}>{show ? 'Hide' : 'Reveal'}</button></div>
-                : <KV l="License key" v="" />)}
+                ? <div><span>Grant Number</span>{show ? i.lkey : '•••••' + i.lkey.slice(-4)} <button className="btn" style={{ padding: '2px 8px' }} onClick={() => setShow(!show)}>{show ? 'Hide' : 'Reveal'}</button></div>
+                : <KV l="Grant Number" v="" />)}
               <KV l="Sub system" v={i.sub} />
-              {i.c === 'Asset' && <KV l="MG No" v={i.mg} />}<KV l="Purchase date" v={i.date} />{lic && i.cost !== '' && <KV l="Latest renewal cost" v={money(i.cost, i.cur)} />}<div><span>Projects</span>{i.projects.length ? i.projects.map((p, n) => <span key={p}>{n > 0 && ', '}<Link to={`/projects/${encodeURIComponent(p)}`} style={{ textDecoration: 'underline' }}>{p}</Link></span>) : 'None'}</div><div><span>Vendor / supplier</span>{i.vendor ? <Link to={`/vendors/${encodeURIComponent(i.vendor)}`} style={{ textDecoration: 'underline' }}>{i.vendor}</Link> : '—'}</div>
+              {i.c === 'Asset' && <KV l="MSI Contract Reference" v={i.mg} />}<KV l="Purchase date" v={i.date} />{lic && i.cost !== '' && <KV l="Latest renewal cost" v={money(i.cost, i.cur)} />}<div><span>Projects</span>{i.projects.length ? i.projects.map((p, n) => <span key={p}>{n > 0 && ', '}<Link to={`/projects/${encodeURIComponent(p)}`} style={{ textDecoration: 'underline' }}>{p}</Link></span>) : 'None'}</div><div><span>Vendor / supplier</span>{i.vendor ? <Link to={`/vendors/${encodeURIComponent(i.vendor)}`} style={{ textDecoration: 'underline' }}>{i.vendor}</Link> : '—'}</div>
               {i.c !== 'Spare' && <div><span>Warranty / support vendor</span>{i.svendor ? <Link to={`/vendors/${encodeURIComponent(i.svendor)}`} style={{ textDecoration: 'underline' }}>{i.svendor}</Link> : '—'}</div>}
             </div>
           </div>
           <div className="card"><h2>Custody &amp; location</h2>
-            <div className="kv"><KV l="MSI OIC" v={i.oic} /><KV l="Current user" v={i.user || 'Unassigned'} /><KV l="Department" v={i.dept} /><KV l="Site" v={i.site} /><KV l="Location (room / rack)" v={i.loc} /><KV l="LTA reference number" v={i.lta} /></div>
+            <div className="kv"><KV l="MSI OIC" v={i.oic} /><KV l={i.c === 'Asset' ? 'Asset Owner/Custodian' : 'Current user'} v={i.user || 'Unassigned'} /><KV l="Department" v={i.dept} />
+              {lic ? <KV l="Site/Location" v={[i.site, i.loc].filter(Boolean).join(' / ')} /> : <><KV l="Site" v={i.site} /><KV l="Location (e.g. rack number)" v={i.loc} /></>}
+              <KV l="Client Reference Number" v={i.lta} /></div>
             <p><span className="mu">Remarks</span><br />{i.remarks || '—'}</p>
           </div>
           {canSeeDocuments(user) && <Documents itemId={i.id} />}
@@ -64,7 +66,7 @@ export default function ItemDetail() {
             <div className="card"><h2>{lic ? 'Renewal & support' : 'Warranty & support'}</h2>
               <div className="kv" style={{ gridTemplateColumns: '1fr' }}>
                 {!lic && <KV l="Warranty / support start date" v={i.wstart} />}
-                <KV l={lic ? 'Next renewal / expiry' : 'Warranty / support end date'} v={lic ? i.due : i.wdue} />
+                <KV l={lic ? 'Expiry date' : 'Warranty / support end date'} v={lic ? i.due : i.wdue} />
                 {l != null && <KV l="Time remaining" v={l < 0 ? `${-l} days overdue` : `${l} days`} />}
                 <KV l="Warranty / support terms" v={i.winfo} />
               </div>

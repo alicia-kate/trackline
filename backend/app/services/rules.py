@@ -32,6 +32,7 @@ CATEGORIES = ("Asset", "License", "Spare")
 PREFIX = {"Asset": "AST", "License": "LIC", "Spare": "SPR"}
 BASE = {"Asset": 1000, "License": 200, "Spare": 300}
 CREATE_STATUSES = ("Available", "Assigned", "In Use")
+LICENSE_STATUSES = ("Active", "Inactive")
 
 # Fields people may send when adding or editing an item (keys are the names the frontend uses).
 TEXT_FIELDS = ("desc", "make", "model", "sn", "part", "lkey", "mg", "vendor", "svendor", "sub", "site", "lta", "loc", "oic", "user", "dept", "remarks", "winfo", "use", "cur")
@@ -41,14 +42,14 @@ DATE_FIELDS = ("date", "due", "wstart", "wdue")
 # Required on create, by category. Part number and serial number must be filled in too: NA means "it has none".
 REQUIRED = {
     "Asset": ("desc", "make", "model", "part", "sn", "sub", "mg", "loc", "oic"),
-    "License": ("desc", "make", "qty", "sub", "loc", "oic", "due"),
+    "License": ("desc", "make", "qty", "sub", "oic", "due"),
     "Spare": ("desc", "make", "part", "qty", "min", "sub", "loc", "oic"),
 }
 # A project is optional: an item can belong to several projects or none. A bulk import has no project column: the person picks one project for the whole file (or none).
 REQUIRED_IMPORT = {c: tuple(k for k in v if k != "project") for c, v in REQUIRED.items()}
-LABEL = {"desc": "Item name", "make": "Brand / make", "model": "Model", "part": "Part number", "sn": "Serial number", "sub": "Sub system", "mg": "MG No",
-         "project": "Project", "loc": "Location (room / rack)", "oic": "MSI OIC", "qty": "Quantity", "min": "Reorder level", "due": "Expiry",
-         "site": "Site", "lta": "LTA reference number", "lkey": "License key", "cur": "Currency"}
+LABEL = {"desc": "Item name", "make": "Brand / make", "model": "Model", "part": "Part number", "sn": "Serial number", "sub": "Sub system", "mg": "MSI Contract Reference",
+         "project": "Project", "loc": "Location (e.g. rack number)", "oic": "MSI OIC", "qty": "Quantity", "min": "Threshold", "due": "Expiry",
+         "site": "Site", "lta": "Client Reference Number", "lkey": "Grant Number", "cur": "Currency"}
 
 # Fields whose value must be one of the names in a Master data list (the lists can be extended in the app).
 LIST_FIELDS = {"sub": "subsystems", "site": "sites", "lta": "lta_refs"}
@@ -67,4 +68,12 @@ def can_do(category: str, status: str, active: bool, action: str) -> bool:
     a = ACTIONS[action]
     if action == "on":
         return not active
-    return active and (a.cats is None or category in a.cats) and (a.frm is None or status in a.frm)
+    if not active or (a.cats is not None and category not in a.cats):
+        return False
+    if category == "License":
+        if action in ("assign", "use", "transfer", "return"):
+            return status == "Active"
+        if action in ("renew", "dispose"):
+            return status in LICENSE_STATUSES
+        return a.frm is None or status in a.frm
+    return a.frm is None or status in a.frm

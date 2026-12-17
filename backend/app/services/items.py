@@ -11,7 +11,7 @@ from app.models import Item, ItemHistory, ItemProject, StockMovement, User
 from app.repositories import audit
 from app.services import access
 from app.models import MasterRow
-from app.services.rules import (ACTIONS, BASE, CATEGORIES, CREATE_STATUSES, CURRENCIES, DATE_FIELDS, LABEL, LIMITS, LIST_FIELDS, NA_FIELDS, NUM_FIELDS, PREFIX, REQUIRED,
+from app.services.rules import (ACTIONS, BASE, CATEGORIES, CREATE_STATUSES, LICENSE_STATUSES, CURRENCIES, DATE_FIELDS, LABEL, LIMITS, LIST_FIELDS, NA_FIELDS, NUM_FIELDS, PREFIX, REQUIRED,
                                 REQUIRED_IMPORT, STAFF_ONLY, TEXT_FIELDS, can_do, is_na)
 
 # frontend field name -> model attribute
@@ -21,12 +21,12 @@ ATTR = {"desc": "description", "make": "make", "model": "model", "sn": "serial_n
         "date": "purchase_date", "due": "expiry_date", "wstart": "support_start", "wdue": "warranty_expiry", "winfo": "warranty_info", "use": "purpose"}
 
 
-def _today() -> date:
-    return datetime.now(timezone.utc).date()
-
-
 def _iso(d: date | None) -> str:
     return d.isoformat() if d else ""
+
+
+def _today() -> date:
+    return datetime.now(timezone.utc).date()
 
 
 def _num(v: Decimal | int | None) -> int | float | str:
@@ -36,12 +36,12 @@ def _num(v: Decimal | int | None) -> int | float | str:
 
 
 def sees_secrets(user: User | None) -> bool:
-    """Only admins and inventory managers may read license keys."""
+    """Only admins and inventory managers may read Grant Numbers."""
     return user is not None and user.role in ("admin", "manager")
 
 
 def to_out(i: Item, hist: list[ItemHistory], staff: bool = False) -> dict:
-    """The JSON shape the frontend already understands. `staff` is whether the reader may see license keys."""
+    """The JSON shape the frontend already understands. `staff` controls Grant Number visibility."""
     return {
         "id": i.id, "c": i.category, "desc": i.description, "make": i.make or "", "model": i.model or "", "sn": i.serial_no or "", "part": i.part_no or "",
         "lkey": (i.license_key or "") if staff else "", "mg": i.mg_no or "",
@@ -59,11 +59,10 @@ def _history(db: Session, item_id: str, action: str, note: str, by: str) -> None
 
 
 def expire_licenses(db: Session) -> None:
-    """Licenses past their expiry date become 'Expired' (same rule the browser used to apply)."""
-    rows = db.scalars(select(Item).where(Item.category == "License", Item.active.is_(True), Item.status.notin_(("Expired", "Disposed")),
+    rows = db.scalars(select(Item).where(Item.category == "License", Item.active.is_(True), Item.status == "Active",
                                          Item.expiry_date < _today())).all()
     for i in rows:
-        i.status = "Expired"
+        i.status = "Inactive"
         _history(db, i.id, "Expired", "Passed expiry date", "System")
     if rows:
         db.commit()
@@ -177,6 +176,8 @@ def _clean(fields: dict, category: str) -> dict:
                 if n != n.to_integral_value():
                     raise ServiceError(422, "BAD_NUMBER", f"{LABEL.get(k)} must be a whole number.")
                 n = int(n)
+                if k == "qty" and category == "License" and n < 1:
+                    raise ServiceError(422, "BAD_NUMBER", "A license needs a quantity of at least 1.")
             out[k] = n
     for k in DATE_FIELDS:
         if k in fields:
@@ -188,8 +189,12 @@ def _clean(fields: dict, category: str) -> dict:
                 out[k] = date.fromisoformat(str(v))
             except ValueError:
                 raise ServiceError(422, "BAD_DATE", "Dates must look like 2026-11-10.")
-    if "status" in fields and fields["status"] in CREATE_STATUSES:
-        out["status"] = fields["status"]
+    if "status" in fields and fields["status"] not in (None, ""):
+        statuses = LICENSE_STATUSES if category == "License" else CREATE_STATUSES
+        if fields["status"] in statuses:
+            out["status"] = fields["status"]
+        elif category == "License":
+            raise ServiceError(422, "BAD_STATUS", "License status must be Active or Inactive.")
     return out
 
 
@@ -199,7 +204,7 @@ def _check_duplicates(db: Session, category: str, o: dict, self_id: str | None) 
         if self_id:
             q = q.where(Item.id != self_id)
         if db.scalar(q.limit(1)):
-            raise ServiceError(409, "DUPLICATE", "That MG No already exists.")
+            raise ServiceError(409, "DUPLICATE", "That MSI Contract Reference already exists.")
     if category == "Asset" and o.get("sn") and not is_na(o["sn"]):  # NA means "no serial number": it may repeat
         q = select(Item.id).where(Item.category == "Asset", Item.serial_no == o["sn"])
         if self_id:
@@ -220,7 +225,7 @@ def _applicable(category: str, o: dict) -> dict:
 
 
 def _check_lists(db: Session, o: dict, current: Item | None = None) -> dict:
-    """Sub system, Site and LTA reference must be names from Master data. An old value the item already has is kept even if it was deactivated since."""
+    """Sub system, Site and Client Reference Number must use Master data values."""
     for k, kind in LIST_FIELDS.items():
         v = o.get(k)
         if not v:
@@ -257,8 +262,8 @@ def validate_create(db: Session, category: str, fields: dict, importing: bool = 
 def validate_update(db: Session, item_id: str, fields: dict) -> dict:
     i = get_model(db, item_id)
     o = _applicable(i.category, _clean(fields, i.category))
-    o.pop("status", None)  # status only changes through actions
     if i.category != "License":
+        o.pop("status", None)
         o.pop("qty", None)  # assets are always 1; spare balances move through stock in / out
     for k in REQUIRED[i.category]:
         if k in o and o[k] in (None, "", []):
@@ -280,7 +285,8 @@ def _next_id(db: Session, category: str) -> str:
 def create(db: Session, actor_name: str, actor: User | None, category: str, o: dict, ip: str | None, by: str | None = None,
            note: str = "Added to the register", log_audit: bool = True) -> str:
     item_id = _next_id(db, category)
-    item = Item(id=item_id, category=category, status=o.get("status", "Available"), active=True, qty=o.get("qty") if o.get("qty") is not None else 1,
+    default_status = "Active" if category == "License" else "Available"
+    item = Item(id=item_id, category=category, status=o.get("status", default_status), active=True, qty=o.get("qty") if o.get("qty") is not None else 1,
                 min_qty=o.get("min") or 0, updated_at=func.now())
     for k, attr in ATTR.items():
         if k in o and k not in ("qty", "min"):
@@ -293,7 +299,7 @@ def create(db: Session, actor_name: str, actor: User | None, category: str, o: d
         db.flush()
     except IntegrityError:
         db.rollback()
-        raise ServiceError(409, "DUPLICATE", "That serial number or MG No already exists.")
+        raise ServiceError(409, "DUPLICATE", "That serial number or MSI Contract Reference already exists.")
     _history(db, item_id, "Created", note, by or actor_name)
     if log_audit:  # a bulk import writes one audit line for the whole file instead
         audit.add(db, actor_id=actor.id if actor else None, actor=actor_name, action="item_created", target=item_id, detail=(o.get("desc") or "")[:200], ip=ip)
@@ -333,7 +339,7 @@ def update(db: Session, actor_name: str, actor: User | None, item_id: str, o: di
         db.flush()
     except IntegrityError:
         db.rollback()
-        raise ServiceError(409, "DUPLICATE", "That serial number or MG No already exists.")
+        raise ServiceError(409, "DUPLICATE", "That serial number or MSI Contract Reference already exists.")
     return item_id
 
 
@@ -410,15 +416,16 @@ def run_action(db: Session, actor_name: str, actor: User | None, item_id: str, a
     if action == "renew":
         i.expiry_date = date.fromisoformat(d["due"])
         n = f"New expiry {d['due']}" + (f" · {n}" if n else "")
-        if i.status == "Expired":
-            i.status = "Available"
+        i.status = "Active"
     if action in ("in", "out"):
         q = int(d["q"]) * (1 if action == "in" else -1)
         i.qty += q
         db.add(StockMovement(item_id=item_id, direction=action, qty=abs(q), balance_after=i.qty, reason=(d.get("why") or None) and d["why"][:200],
                              issued_to=(d.get("user") or None) and d["user"][:100], remarks=(d.get("rem") or None) and d["rem"][:500], by=(by or actor_name)[:120]))
         n = f"{'+' if q > 0 else '−'}{abs(q)} · Balance {i.qty}" + (f" · {n}" if n else "")
-    if a.to:
+    if action == "dispose" and i.category == "License":
+        i.status = "Inactive"
+    elif a.to and i.category != "License":
         i.status = a.to
     if action == "off":
         i.active = False

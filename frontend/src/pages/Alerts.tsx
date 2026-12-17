@@ -26,7 +26,7 @@ export default function Alerts() {
         <Kpi t="Open alerts" b={a.length} s={`${k('Renewal')} renewals · ${k('Warranty')} warranty · ${k('Low stock')} stock`} on={() => pick('')} active={key === ''} />
         <Kpi t="Expired licenses" b={k('Expired')} s="Review renewal status" on={() => pick('expired')} active={key === 'expired'} />
         <Kpi t="Due in 30 days" b={k('Renewal') + k('Warranty')} s="Licenses and warranties" on={() => pick('due')} active={key === 'due'} />
-        <Kpi t="Low-stock SKUs" b={k('Low stock')} s="Below configured minimums" on={() => pick('low')} active={key === 'low'} />
+        <Kpi t="Low-stock SKUs" b={k('Low stock')} s="At or below configured thresholds" on={() => pick('low')} active={key === 'low'} />
       </div>
       <div className="card">
         <div className="hd" style={{ margin: '0 0 6px' }}>

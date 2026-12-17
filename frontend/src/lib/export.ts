@@ -45,6 +45,6 @@ export const exportXlsx = (name: string, head: string[], rows: (string | number)
 
 export const exportPdf = () => window.print()
 
-export const ITEM_HEAD = ['Item ID', 'Category', 'Item name', 'Brand / Make', 'Model', 'Part number', 'Serial number', 'Description', 'Sub system', 'Warranty / support start', 'Warranty / support end', 'Warranty / support terms', 'Quantity', 'Purchase date', 'Currency', 'Cost', 'Project', 'Vendor / supplier', 'Support vendor', 'Status', 'Site', 'Location', 'MSI OIC', 'LTA reference number', 'MG No', 'Current user', 'Department', 'Active']
-// License keys are never exported: only admins and inventory managers may see them, and a file can be passed on.
+export const ITEM_HEAD = ['Item ID', 'Category', 'Item name', 'Brand / Make / OEM', 'Model', 'Part number', 'Serial number', 'Description', 'Sub system', 'Warranty / support start', 'Warranty / support end', 'Warranty / support terms', 'Quantity', 'Purchase date', 'Currency', 'Cost', 'Project', 'Vendor / supplier', 'Support vendor', 'Status', 'Site', 'Location (e.g. rack number)', 'MSI OIC', 'Client Reference Number', 'MSI Contract Reference', 'Asset Owner/Custodian', 'Department', 'Active']
+// Grant Numbers are never exported because files can be passed on.
 export const itemRow = (i: Item): (string | number)[] => [i.id, i.c, i.desc, i.make, i.model, i.part, i.sn, i.use, i.sub, i.wstart, i.c === 'License' ? i.due : i.wdue, i.winfo, i.qty, i.date, i.cost === '' ? '' : i.cur, i.cost, i.projects.join(', '), i.vendor, i.svendor, i.status, i.site, i.loc, i.oic, i.lta, i.mg, i.user, i.dept, i.active ? 'Yes' : 'No']

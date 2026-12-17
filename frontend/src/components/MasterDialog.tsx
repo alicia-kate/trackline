@@ -11,8 +11,8 @@ export const CFG: Record<MasterKind, { label: string; one: string; cols: [string
     fields: [['name', 'Sub system name'], ['description', 'Description']] },
   sites: { label: 'Sites', one: 'site', cols: [['Code', 'code'], ['Address', 'address']],
     fields: [['name', 'Site name'], ['code', 'Code'], ['address', 'Address']] },
-  lta_refs: { label: 'LTA reference numbers', one: 'LTA reference number', cols: [['Description', 'description']],
-    fields: [['name', 'LTA reference number'], ['description', 'Description']] },
+  lta_refs: { label: 'Client Reference Numbers', one: 'Client Reference Number', cols: [['Description', 'description']],
+    fields: [['name', 'Client Reference Number'], ['description', 'Description']] },
   departments: { label: 'Departments', one: 'department', cols: [['Code', 'code'], ['Head', 'head']],
     fields: [['name', 'Department name'], ['code', 'Code'], ['head', 'Department head']] },
 }

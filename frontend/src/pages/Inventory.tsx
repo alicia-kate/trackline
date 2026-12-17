@@ -89,7 +89,7 @@ export default function Inventory() {
       {f.c === 'Spare' ? <Spares embedded /> : <>
       <div className="card">
         <div className="row">
-          <input className="s" placeholder="Search by item ID, MG No, name, description or serial number" value={f.q} onChange={set('q')} />
+          <input className="s" placeholder="Search by item ID, MSI Contract Reference, name, description or serial number" value={f.q} onChange={set('q')} />
           <button className="btn" onClick={() => exportXlsx('inventory', ITEM_HEAD, rows.map(itemRow))}>Excel</button>
           <button className="btn" onClick={exportPdf}>PDF</button>
           <label style={{ margin: 0 }}><input type="checkbox" checked={f.x} onChange={set('x')} style={{ width: 'auto' }} /> Show inactive</label>
@@ -112,10 +112,10 @@ export default function Inventory() {
           <tbody>
             {rows.map((i) => (
               <tr key={i.id} className="rl" onClick={() => nav(`/inventory/${i.id}`)}>
-                <td><b>{i.desc}</b><small>{i.id}{i.sn && i.c === 'Asset' ? ` · SN ${i.sn}` : ''}{i.mg ? ` · MG ${i.mg}` : ''}{i.c === 'License' ? ` · ${i.qty} seats` : i.c === 'Spare' ? ` · ${i.qty} units` : ''}</small></td>
+                <td><b>{i.desc}</b><small>{i.id}{i.sn && i.c === 'Asset' ? ` · SN ${i.sn}` : ''}{i.mg ? ` · MSI Contract Reference ${i.mg}` : ''}{i.c === 'License' ? ` · ${i.qty} licenses` : i.c === 'Spare' ? ` · ${i.qty} units` : ''}</small></td>
                 <td>{i.c}</td><td>{projectText(i, 'No project')}<br /><small>{[i.site, i.loc].filter(Boolean).join(' · ')}</small></td>
                 <td>{i.oic}<br /><small>{i.user || 'Unassigned'}{i.dept ? ` · ${i.dept}` : ''}</small></td>
-                <td><StatusBadge s={i.status} />{!i.active && <> <span className="bd">Inactive</span></>}</td><td><DueCell i={i} /></td>
+                <td><StatusBadge s={i.status} />{!i.active && <> <span className="bd">Record disabled</span></>}</td><td><DueCell i={i} /></td>
               </tr>
             ))}
             {!rows.length && <tr><td colSpan={6}>No items match. Reset the filters or add an item.</td></tr>}

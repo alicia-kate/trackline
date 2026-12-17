@@ -30,23 +30,18 @@ Uploaded files are kept in a folder, not in the database. Create it once, then s
 
     STORAGE_ROOT=C:/trackline-storage
 
-Files are filed by item, never by project: `Assets\AST-1001\Invoice\<random-name>.pdf`. The project is stored in the database, so an item can change project without any file moving. Never rename, move or delete files in this folder by hand: the database points at them.
+Files are filed by item, never by project: `Assets\<item ID>\<document type>\<stored filename>`. The project is stored in the database, so an item can change project without any file moving. Never rename, move or delete files in this folder by hand: the database points at them.
 If the folder is inside OneDrive, right-click it and choose "Always keep on this device" so files are never online-only placeholders.
 
 ## 7. Create the first admin
     python -m app.create_admin
-You choose the username and password. There is no default account.
+Choose a username and password when prompted. There is no built-in or shared default account.
 
-## 8. Load starter data
-    python -m app.seed_demo            (projects, vendors, locations, departments)
-    python -m app.seed_demo --items    (the same, plus 10 sample items)
-Safe to run twice. Skip `--items` for a real register and enter items in the app.
-
-## 9. Run the API
+## 8. Run the API
     uvicorn app.main:app --reload
 API docs: http://127.0.0.1:8000/docs
 
-## 10. Run the frontend
+## 9. Run the frontend
     cd ..\frontend
     npm run dev
 Open http://localhost:5173 and sign in.

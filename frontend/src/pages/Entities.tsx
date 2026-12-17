@@ -65,7 +65,7 @@ export function EntityDetail({ kind }: { kind: Kind }) {
               <tr key={i.id} className="rl" onClick={() => nav(`/inventory/${i.id}`)}>
                 <td><b>{i.desc}</b><small>{i.id}</small></td><td>{i.c}</td><td>{(kind === 'projects' ? i.vendor : i.projects.join(', ')) || '—'}</td>
                 <td>{i.oic || '—'}<br /><small>{i.user || 'Unassigned'}</small></td>
-                <td><StatusBadge s={i.status} />{!i.active && <> <span className="bd">Inactive</span></>}</td><td><DueCell i={i} /></td>
+                <td><StatusBadge s={i.status} />{!i.active && <> <span className="bd">Record disabled</span></>}</td><td><DueCell i={i} /></td>
                 <td>{(() => { const a = getAlerts([i]); return a.length ? a.map((x) => <span key={x.k} className="bd am" style={{ marginRight: 4 }}>{x.k}</span>) : '—' })()}</td>
               </tr>
             ))}

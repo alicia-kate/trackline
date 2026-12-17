@@ -15,9 +15,9 @@ const Defs = () => <defs><marker id="ah" markerWidth="8" markerHeight="8" refX="
 
 function Status() {
   return (
-    <svg viewBox="0 0 700 150" role="img" aria-label="Item status flow" style={{ width: '100%', maxWidth: 700 }}><Defs />
+    <svg viewBox="0 0 700 150" role="img" aria-label="Asset status flow and software license statuses" style={{ width: '100%', maxWidth: 700 }}><Defs />
       <Box x={10} y={55} w={100} t="Available" c="#e3f5ea" /><Box x={160} y={55} w={100} t="Assigned" /><Box x={310} y={55} w={100} t="In Use" />
-      <Box x={460} y={10} w={110} t="Under Repair" c="#fdf1dc" /><Box x={460} y={100} w={110} t="Expired" c="#fdf1dc" /><Box x={600} y={55} w={90} t="Disposed" c="#eef0f2" />
+      <Box x={460} y={10} w={110} t="Under Repair" c="#fdf1dc" /><Box x={450} y={100} w={130} t="Active / Inactive" c="#e3f5ea" /><Box x={600} y={55} w={90} t="Disposed" c="#eef0f2" />
       <Arrow x1={110} y1={75} x2={160} y2={75} /><Arrow x1={260} y1={75} x2={310} y2={75} /><Arrow x1={410} y1={65} x2={460} y2={35} /><Arrow x1={570} y1={35} x2={605} y2={58} /><Arrow x1={570} y1={120} x2={605} y2={92} />
     </svg>
   )
@@ -34,7 +34,7 @@ const Y = <span className="bd gr">Yes</span>, N = <span className="bd">No</span>
 const MATRIX: [string, ...(typeof Y)[]][] = [
   ['View inventory, projects, vendors', Y, Y, Y, Y],
   ['Add / edit items', Y, Y, <span className="bd am">With approval</span>, N],
-  ['See and enter License keys', Y, Y, N, N],
+  ['See and enter Grant Numbers', Y, Y, N, N],
   ['See item and project / vendor attachments', Y, Y, Y, N],
   ['Vendor contracts and their documents', Y, Y, N, N],
   ['Remove documents', Y, N, N, N],
@@ -64,14 +64,14 @@ export default function Docs() {
         </div>
         <div className="card docs"><h2>The three kinds of item</h2>
           <h3>Assets</h3><p>Hardware and equipment such as laptops, servers and printers. Each physical unit has its own record and its own serial number.</p>
-          <h3>Software licenses</h3><p>Software the company pays for. A license has a number of seats and a renewal date, and Trackline raises an alert before it expires. The license key is visible to admins and inventory managers only.</p>
-          <h3>Spares and consumables</h3><p>Parts kept in stock, such as toner or cables. These are counted by quantity rather than one by one. Trackline flags a spare when the quantity falls below its reorder level.</p>
+          <h3>Software licenses</h3><p>Software the company pays for. A license has a quantity and an expiry date, and Trackline raises an alert before it expires. The Grant Number is visible to admins and inventory managers only.</p>
+          <h3>Spares and consumables</h3><p>Parts kept in stock, such as toner or cables. These are counted by quantity rather than one by one. Trackline flags a spare when the quantity reaches its threshold or falls below it.</p>
         </div>
         <div className="card docs"><h2>The life of an item</h2>
           <Status />
-          <p>An item starts as <b>Available</b>. It can be <b>Assigned</b> to a person, marked <b>In Use</b>, sent for repair (<b>Under Repair</b>) and returned. A license becomes <b>Expired</b> automatically once its renewal date has passed. Every step is written to the item's history with the name of the person who made it and the time.</p>
+          <p>Assets use the statuses <b>Available</b>, <b>Assigned</b>, <b>In Use</b> and <b>Under Repair</b>. A software license is marked <b>Active</b> or <b>Inactive</b>; its expiry date raises renewal or expiry alerts. Every change is written to the item's history with the name of the person who made it and the time.</p>
           <h3>What Dispose means</h3>
-          <p><b>Disposed</b> is the final status, used when an item has left service: sold, scrapped, written off or returned to the vendor. Only an item that is Available, Under Repair or Expired can be disposed, and a remark is required.</p>
+          <p><b>Disposed</b> is the final status for an asset that has left service: sold, scrapped, written off or returned to the vendor. An available or under-repair asset can be disposed, and a remark is required. A software license that is no longer needed can be marked Inactive.</p>
           <p>Disposing does not delete anything. The record, its history, its documents and its audit trail all stay in the database. A disposed item no longer raises alerts, and it can still be found by filtering Inventory on the status Disposed.</p>
           <h3>Dispose or Deactivate?</h3>
           <p><b>Dispose</b> records what happened to the item. <b>Deactivate</b> only hides a record from the normal lists, for example one entered by mistake. Inactive records appear again under Show inactive and can be reactivated.</p>
@@ -82,7 +82,7 @@ export default function Docs() {
         <div className="card docs"><h2>First-time setup by the administrator</h2>
           <p>The first admin account is created when the system is installed. The admin signs in with it and changes the password when asked. Setup then follows this order.</p>
           <h3>1. Fill in Master data</h3>
-          <p>Under <b>Administration, Master data</b>, the admin adds the lists that the rest of the system draws from: Projects, Vendors, Sub systems, Sites, LTA reference numbers and Departments. They appear as drop-downs on the item form and in the Excel template. A record that is already in use is made inactive rather than deleted: it stays on existing items but can no longer be chosen for new ones.</p>
+          <p>Under <b>Administration, Master data</b>, the admin adds the lists that the rest of the system draws from: Projects, Vendors, Sub systems, Sites, Client Reference Numbers and Departments. They appear as drop-downs on the item form and in the Excel template. A record that is already in use is made inactive rather than deleted: it stays on existing items but can no longer be chosen for new ones.</p>
           <h3>2. Add user accounts</h3>
           <ol>
             <li>Open <b>Administration, Users &amp; access</b> and choose to add a user.</li>
@@ -105,10 +105,10 @@ export default function Docs() {
           <p>This suits a single purchase, or when invoices need to be attached straight away.</p>
           <ol>
             <li>Open <b>Inventory</b> and select <b>+ Add item</b>. Choose Assets, Software licenses or Spares at the top of the form.</li>
-            <li>Complete the fields marked *. These differ slightly by kind: an asset needs a model, part number, serial number and MG No; a license needs seats and a renewal date; a spare needs a quantity and a reorder level.</li>
+            <li>Complete the fields marked *. These differ slightly by kind: an asset needs a model, part number, serial number and MSI Contract Reference; a license needs a quantity and expiry date; a spare needs an opening balance and threshold.</li>
             <li><b>Part number and Serial number cannot be blank.</b> Where an item has none, NA is entered.</li>
-            <li>Sub system, Site and LTA reference number are chosen from drop-downs. A missing value is added by an admin or inventory manager under Master data.</li>
-            <li>Location is the room or rack, for example "Server room B, Rack 4".</li>
+            <li>Sub system, Site and Client Reference Number are chosen from drop-downs. A missing value is added by an admin or inventory manager under Master data.</li>
+            <li>Location is the room or rack, for example "Server room B, Rack 4". A software license has one optional Site/Location field.</li>
             <li>Projects are found by typing in the project box and can be ticked one after another. An item can belong to several projects, or to none.</li>
             <li>When a different company gives the warranty or support, it is entered as Warranty / support vendor. It is left blank when it is the same as the supplier.</li>
             <li>Invoices and other documents can be attached before saving. Select <b>Create item</b> to finish.</li>
@@ -129,7 +129,7 @@ export default function Docs() {
             <li>A value that is not yet in Master data, such as a new sub system, can be added on the spot by an admin or inventory manager.</li>
             <li>Select <b>Import</b>. By default every row must be clean. Alternatively only the valid rows are imported, and the skipped rows can be downloaded, corrected and uploaded again.</li>
           </ol>
-          <div className="tip">An OIC/User can import into their own projects only, and the import waits for approval. License keys in that file are ignored.</div>
+          <div className="tip">An OIC/User can import into their own projects only, and the import waits for approval. Grant Numbers in that file are ignored.</div>
         </div>}
         </div>
       </>}
@@ -144,12 +144,15 @@ export default function Docs() {
       {sec === 'Item fields' && <div className="card docs"><h2>What each field means</h2>
         <div className="sc"><table><thead><tr><th>Field</th><th>Assets</th><th>Licenses</th><th>Spares</th><th>Notes</th></tr></thead><tbody>
           {([
-            ['Item name', '*', '*', '*', ''], ['Brand / Make', '*', '*', '*', ''], ['Model', '*', '', '', ''],
-            ['Part number', '*', '', '*', 'NA if none'], ['Serial number', '*', '', '', 'NA if none. Real values are unique'], ['License key', '', 'staff', '', 'Admin and inventory manager only'],
-            ['Sub system', '*', '*', '*', 'Drop-down from Master data'], ['MG No', '*', '', '', 'Used once across all items'],
-            ['Projects', 'opt', 'opt', 'opt', 'Several, or none'], ['Site', 'opt', 'opt', 'opt', 'Drop-down from Master data'], ['Location', '*', '*', '*', 'Room / rack number'], ['MSI OIC', '*', '*', '*', 'The person responsible'],
-            ['LTA reference number', 'opt', 'opt', 'opt', 'Drop-down from Master data'], ['Vendor / supplier', 'opt', 'opt', 'opt', 'Who sold it'], ['Warranty / support vendor', 'opt', 'opt', '', 'Only when different from the supplier'],
-            ['Warranty / support start, end, terms', 'opt', '', '', 'The end date drives the warranty alert'],
+            ['Item name', '*', '*', '*', ''], ['Brand / Make', '*', '', '*', ''], ['OEM', '', '*', '', 'Original Equipment Manufacturer e.g. Microsoft'],
+            ['Model / Version / edition', '*', 'opt', '', ''],
+            ['Part number', '*', '', '*', 'NA if none'], ['Serial number', '*', '', '', 'NA if none. Real values are unique'], ['Grant Number', '', 'staff', '', 'Admin and inventory manager only'],
+            ['Sub system', '*', '*', '*', 'Drop-down from Master data'], ['MSI Contract Reference', '*', '', '', 'Used once across all items'],
+            ['Asset Owner/Custodian', 'opt', '', '', 'Person responsible for the asset'], ['Projects', 'opt', 'opt', 'opt', 'Several, or none'],
+            ['Site', 'opt', '', 'opt', 'Drop-down from Master data'], ['Location (e.g. rack number)', '*', '', '*', 'Room / rack number'], ['Site/Location', '', 'opt', '', 'One optional field for software licenses'], ['MSI OIC', '*', '*', '*', 'The person responsible'],
+            ['Client Reference Number', 'opt', 'opt', 'opt', 'Drop-down from Master data'], ['Vendor / supplier', 'opt', 'opt', 'opt', 'Who sold it'], ['Warranty / support vendor', 'opt', 'opt', '', 'Only when different from the supplier'],
+            ['Quantity', '', '*', '', 'Software licenses'], ['Status', 'opt', 'Active / Inactive', '', 'Software license status'],
+            ['Warranty / support start, end, terms', 'opt', 'opt', '', 'The end date drives the warranty alert'],
           ] as string[][]).map((r) => <tr key={r[0]}>{r.map((c, i) => <td key={i}>{c === '*' ? <b>Required</b> : c === 'opt' ? 'Optional' : c === 'staff' ? 'Staff only' : c || '—'}</td>)}</tr>)}
         </tbody></table></div></div>}
 
@@ -157,11 +160,11 @@ export default function Docs() {
 
       {sec === 'Ongoing management' && mg === 'License expiry' && <div className="card docs"><h2>License expiry and renewal</h2>
         <ul>
-          <li>Every license has a renewal / expiry date.</li>
+          <li>Every license has an expiry date and an Active or Inactive status.</li>
           <li>About 30 days before that date, the license appears under <b>Alerts</b> as Renewal approaching, and it is counted on the Overview page.</li>
-          <li>When the date passes, the status changes to <b>Expired</b> automatically, and the alert changes to Expired.</li>
-          <li>On the license page, <b>Record renewal</b> sets the new expiry date and can record the renewal cost in any currency. An expired license becomes Available again, and the renewal is written to its history.</li>
-          <li>A license that is no longer needed is <b>Disposed</b> instead of being renewed.</li>
+          <li>When the date passes, the license status becomes Inactive and an Expired alert is shown.</li>
+          <li>On the license page, <b>Record renewal</b> sets the new expiry date, marks the license Active and can record the renewal cost in any currency.</li>
+          <li>A license that is no longer needed can be marked <b>Inactive</b>.</li>
           <li>The Reports page lists licenses by expiry date and can be exported to Excel or PDF.</li>
         </ul>
         <div className="tip">Warranties work the same way for assets: an alert appears about 30 days before the Warranty / support end date.</div>
@@ -197,9 +200,9 @@ export default function Docs() {
           <li>Count the physical stock and compare it with the <b>On hand</b> column.</li>
           <li>Where the numbers differ, record the difference with <b>Stock in</b> (more found than recorded) or <b>Stock out</b> (less found), and enter "Stock take" as the reason.</li>
           <li>Each movement is saved in the item's <b>Log</b> with the quantity, the new balance, the reason, who recorded it and when. The log is the evidence of what was adjusted.</li>
-          <li>Items below their reorder level are marked <b>Low stock</b>, are counted on the Overview page and appear under Alerts, which shows what needs reordering.</li>
+          <li>Items at or below their threshold are marked <b>Low stock</b>, are counted on the Overview page and appear under Alerts, which shows what needs reordering.</li>
         </ol>
-        <p>The reorder level of a spare is changed with Edit item.</p>
+        <p>The threshold of a spare is changed with Edit item.</p>
       </div>}
     </>
   )

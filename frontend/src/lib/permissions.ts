@@ -12,5 +12,5 @@ export const isAdmin = (u: User | null) => !!u && u.role === 'admin'
 export const isOic = (u: User | null) => !!u && u.role === 'oic'
 export const canWrite = (u: User | null) => !!u && u.role !== 'viewer' // add, edit, stock, documents; an OIC/User's changes wait for approval
 export const canApprove = (u: User | null) => !!u && (u.role === 'admin' || u.role === 'manager')
-export const canSeeKeys = (u: User | null) => !!u && (u.role === 'admin' || u.role === 'manager') // license keys
+export const canSeeKeys = (u: User | null) => !!u && (u.role === 'admin' || u.role === 'manager') // grant numbers
 export const canSeeDocuments = (u: User | null) => !!u && u.role !== 'viewer' // attachments

@@ -22,7 +22,7 @@ export default function Reports() {
   let head: string[], rows: (string | number)[][]
   if (tab === 'register') { head = ITEM_HEAD; rows = items.map(itemRow) }
   else if (tab === 'renewals') {
-    head = ['Item', 'ID', 'Category', 'Vendor', 'OIC', 'Qty / seats', 'Renewal / expiry', 'Days left', 'Status', 'Currency', 'Cost']
+    head = ['Item', 'ID', 'Category', 'Vendor', 'OIC', 'Quantity', 'Renewal / expiry', 'Days left', 'Status', 'Currency', 'Cost']
     rows = items.filter((i) => expiryOf(i)).sort((a, b) => expiryOf(a).localeCompare(expiryOf(b))).map((i) => [i.desc, i.id, i.c, i.vendor, i.oic, i.qty, expiryOf(i), daysLeft(expiryOf(i)) ?? '', i.status, i.cost === '' ? '' : i.cur, i.cost])
   } else if (tab === 'movements') {
     head = ['Date / time', 'Item', 'ID', 'Movement', 'Details', 'By']
@@ -54,10 +54,10 @@ export default function Reports() {
           <div><label>Renewal to</label><input type="date" value={f.to} onChange={set('to')} /></div>
         </div>
       </div>
-      <div className="note noprint"><b>Exports match this filtered report.</b> Excel exports as an .xlsx workbook. PDF uses your browser print dialog. License keys are never included.</div>
+      <div className="note noprint"><b>Exports match this filtered report.</b> Excel exports as an .xlsx workbook. PDF uses your browser print dialog. Grant Numbers are never included.</div>
       <div className="g3">
         <Kpi t="Matching records" b={rows.length} s={name} />
-        <Kpi t="Seats covered" b={lic.reduce((a, i) => a + i.qty, 0)} s={`${lic.length} software licenses`} />
+        <Kpi t="License quantity" b={lic.reduce((a, i) => a + i.qty, 0)} s={`${lic.length} software licenses`} />
         <Kpi t="Renewal value" b={totals || 'No cost recorded'} s="Licenses in this report, per currency" />
       </div>
       <div className="card">
